@@ -768,6 +768,7 @@ async fn runs_flows_through_both_the_management_tool_and_the_powerup_tool() {
     assert_eq!(payload["success"], true);
     assert!(payload["output"].as_str().unwrap().contains("Hello, Rust!"));
     assert_eq!(payload["steps"][0]["id"], "greet");
+    assert_eq!(payload["steps"][0]["attempts"], 1);
 
     let response = respond(
         &server,

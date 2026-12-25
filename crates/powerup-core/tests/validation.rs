@@ -554,3 +554,36 @@ flow:
         messages(&report)
     );
 }
+
+#[test]
+fn rejects_invalid_retry_policies() {
+    let yaml = r#"
+name: retry-flow
+version: 0.1.0
+description: Retry flow
+kind: flow
+flow:
+  steps:
+    - id: fetch
+      retry:
+        attempts: 0
+        delay_ms: 70000
+        backoff: 0.5
+      command: "echo fetch"
+"#;
+    let report = validate(yaml, "# retry-flow\n");
+    let text = messages(&report);
+
+    assert!(
+        text.contains("retry.attempts must be between 1 and 10"),
+        "{text}"
+    );
+    assert!(
+        text.contains("retry.delay_ms must be between 0 and 60000"),
+        "{text}"
+    );
+    assert!(
+        text.contains("retry.backoff must be a finite number"),
+        "{text}"
+    );
+}

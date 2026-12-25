@@ -147,7 +147,7 @@ def page(plan_command: str, plan_output: str, run_command: str, run_output: str)
         <header class="bar">
           <div class="lights"><i class="light"></i><i class="light"></i><i class="light"></i></div>
           <div class="title"><b>powerup</b> — zsh</div>
-          <div class="badge">v0.10.0</div>
+          <div class="badge">v0.11.0</div>
         </header>
         <div class="terminal">
           {block(plan_command, plan_output)}

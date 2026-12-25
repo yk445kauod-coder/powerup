@@ -6,6 +6,24 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
+### Added
+
+- Flow steps accept a `retry` policy with `attempts`, `delay_ms` and `backoff`.
+  Failed commands and child powerups retry with exponential backoff, capped at
+  60 seconds; validation limits attempts to 1-10, delay to 60 seconds and
+  backoff to 1.0-10.0.
+- Flow results expose `attempts` for every step in the Rust API, `--json`
+  output, MCP payloads and the `steps.<id>.attempts` template value.
+- `powerup plan` includes retry policies so an agent can inspect retry behavior
+  before execution.
+
+### Changed
+
+- Flow execution now retries before applying `continue_on_error`, and the final
+  attempt is the one reflected in the step output and exit code.
+
 ## [0.10.0] - 2026-12-25
 
 ### Added

@@ -1526,7 +1526,8 @@ fn run_executes_a_flow_and_passes_state_between_steps() {
         .success()
         .stdout(predicate::str::contains("\"kind\": \"flow\""))
         .stdout(predicate::str::contains("\"id\": \"greet\""))
-        .stdout(predicate::str::contains("\"skipped\": false"));
+        .stdout(predicate::str::contains("\"skipped\": false"))
+        .stdout(predicate::str::contains("\"attempts\": 1"));
 }
 
 #[test]

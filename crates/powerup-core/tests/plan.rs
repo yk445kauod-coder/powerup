@@ -174,3 +174,20 @@ fn rejects_a_skill_because_it_has_no_execution_plan() {
     assert!(matches!(error, Error::Plan { .. }), "{error}");
     assert!(error.to_string().contains("instruction-only"));
 }
+
+#[test]
+fn includes_retry_policy_in_a_flow_plan() {
+    let root = TempDir::new().unwrap();
+    let dir = write_powerup(
+        &root,
+        "flow",
+        "name: flow\nversion: 0.1.0\ndescription: Test flow\nkind: flow\nflow:\n  steps:\n    - id: fetch\n      retry:\n        attempts: 4\n        delay_ms: 50\n        backoff: 2.5\n      command: \"echo fetch\"\n",
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let plan = plan_powerup(&powerup, InputValues::new(), None).unwrap();
+    let retry = plan.steps[0].retry.as_ref().unwrap();
+
+    assert_eq!(retry.attempts, 4);
+    assert_eq!(retry.delay_ms, 50);
+    assert!((retry.backoff - 2.5).abs() < f64::EPSILON);
+}

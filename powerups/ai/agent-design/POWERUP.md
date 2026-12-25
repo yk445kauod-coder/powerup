@@ -51,6 +51,6 @@ powerup export skill agent-design --output ./skills/agent-design
 
 ## Related
 
-- [`prompt-engineering`](../prompt-engineering/POWERUP.md) — Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks.
+- [`prompt-engineering`](../prompt-engineering/POWERUP.md) — Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle shortcuts.
 - [`rag-design`](../rag-design/POWERUP.md) — Design retrieval-augmented generation that cites sources, handles missing evidence, and stays fresh.
 - [`eval-plan`](../eval-plan/POWERUP.md) — Build an evaluation that measures whether an AI feature is correct, safe, and useful for its real users.

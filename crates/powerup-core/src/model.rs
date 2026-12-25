@@ -301,9 +301,62 @@ pub struct FlowStep {
     /// Run this step only when the condition is truthy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// Retry a failed step with exponential backoff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<RetrySpec>,
     /// Continue after a failed step. The flow still reports failure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub continue_on_error: bool,
+}
+
+/// Retry policy for one flow step.
+///
+/// `attempts` is the total number of tries, including the first one. The delay
+/// before retry `n` is `delay_ms * backoff^(n-1)`, capped at 60 seconds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetrySpec {
+    #[serde(default = "default_retry_attempts")]
+    pub attempts: u32,
+    #[serde(default = "default_retry_delay_ms")]
+    pub delay_ms: u64,
+    #[serde(default = "default_retry_backoff")]
+    pub backoff: f64,
+}
+
+impl Default for RetrySpec {
+    fn default() -> Self {
+        Self {
+            attempts: default_retry_attempts(),
+            delay_ms: default_retry_delay_ms(),
+            backoff: default_retry_backoff(),
+        }
+    }
+}
+
+impl RetrySpec {
+    /// Delay before the retry after `failed_attempt` (1-based), capped at 60s.
+    pub fn delay_after(&self, failed_attempt: u32) -> u64 {
+        let exponent = failed_attempt.saturating_sub(1) as i32;
+        let delay = self.delay_ms as f64 * self.backoff.powi(exponent);
+        if !delay.is_finite() || delay >= 60_000.0 {
+            60_000
+        } else {
+            delay.round() as u64
+        }
+    }
+}
+
+const fn default_retry_attempts() -> u32 {
+    3
+}
+
+const fn default_retry_delay_ms() -> u64 {
+    250
+}
+
+const fn default_retry_backoff() -> f64 {
+    2.0
 }
 
 /// Converts a YAML scalar into the canonical string form used for substitution.

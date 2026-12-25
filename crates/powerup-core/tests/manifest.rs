@@ -233,3 +233,27 @@ fn input_kind_display_is_stable() {
     assert_eq!(InputKind::Number.to_string(), "number");
     assert_eq!(InputKind::Boolean.to_string(), "boolean");
 }
+
+#[test]
+fn retry_defaults_and_backoff_are_bounded() {
+    let yaml = r#"
+name: retry-flow
+version: 0.1.0
+description: Retry flow
+kind: flow
+flow:
+  steps:
+    - id: fetch
+      retry: {}
+      command: "echo fetch"
+"#;
+    let manifest = Manifest::from_yaml_str(yaml).unwrap();
+    let retry = manifest.flow.unwrap().steps[0].retry.clone().unwrap();
+
+    assert_eq!(retry.attempts, 3);
+    assert_eq!(retry.delay_ms, 250);
+    assert_eq!(retry.backoff, 2.0);
+    assert_eq!(retry.delay_after(1), 250);
+    assert_eq!(retry.delay_after(2), 500);
+    assert_eq!(retry.delay_after(50), 60_000);
+}

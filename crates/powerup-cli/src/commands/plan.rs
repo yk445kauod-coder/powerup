@@ -118,6 +118,12 @@ fn print_step(step: &PlanStep, indent: usize, printer: Printer, command_label: b
     if let Some(timeout) = step.timeout_seconds {
         println!("{pad}timeout: {timeout}s");
     }
+    if let Some(retry) = &step.retry {
+        println!(
+            "{pad}retry: {} attempts, {}ms, x{}",
+            retry.attempts, retry.delay_ms, retry.backoff
+        );
+    }
     if step.continue_on_error {
         println!("{pad}continue_on_error: true");
     }

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.10.0-F46623?style=flat-square" alt="Version 0.10.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.11.0-F46623?style=flat-square" alt="Version 0.11.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -35,7 +35,7 @@
 > Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.10.0:** `powerup plan` renders the exact command or flow steps without executing anything. Values that depend on earlier output stay visible as templates and are marked dynamic. [See the CLI →](#cli-reference)
+> **New in 0.11.0:** flow steps can retry failed commands and child powerups with exponential backoff, and every result reports the attempt count. [See the flow format →](#flows)
 
 ## Contents
 
@@ -93,7 +93,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.10.0 · 281 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.11.0 · 286 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -512,6 +512,7 @@ flow:
 | `timeout_seconds` | — | 1 to 86400; applies to a command step |
 | `cwd` | — | `inherit` or `powerup`; applies to a command step |
 | `when` | — | Skip the step when the condition is false |
+| `retry` | — | Retry a failed command or child powerup; see below |
 | `continue_on_error` | — | Run later steps after a failure; the flow still reports failure |
 
 Available state keys:
@@ -523,6 +524,7 @@ Available state keys:
 | `steps.<id>.output` | Captured output; for a child flow, its final output |
 | `steps.<id>.exit_code` | Exit code, or empty when skipped |
 | `steps.<id>.success` | `true` or `false` |
+| `steps.<id>.attempts` | Number of attempts made; `0` when skipped |
 
 `when` supports a truthy rendered value and these operators:
 
@@ -537,10 +539,30 @@ when: "{{path}} ends_with .md"
 An empty string, `0`, `false`, `no` and `off` are false. Conditions run before the step
 and can use declared inputs and earlier steps only.
 
+A failed step can retry with exponential backoff. `attempts` counts the first try,
+so `attempts: 3` means one initial attempt and at most two retries:
+
+```yaml
+flow:
+  steps:
+    - id: fetch
+      retry:
+        attempts: 3
+        delay_ms: 250
+        backoff: 2.0
+      command: "curl --fail --silent {{url}}"
+```
+
+The delay before a retry is `delay_ms * backoff^(n-1)`, capped at 60 seconds.
+Retries apply to command and child powerup steps, and the final attempt is what
+`powerup run` reports. The attempt count is available as `steps.<id>.attempts`
+and in `--json` / MCP results as `attempts`.
+
 Flow execution is sequential and visible:
 
 - each step captures stdout and stderr;
-- a non-zero step stops the flow unless `continue_on_error: true`;
+- a non-zero step is retried according to `retry`, then stops the flow unless
+  `continue_on_error: true`;
 - the flow's exit code is the last non-zero step code, or `1` for a setup error;
 - `flow.output` is rendered after the last step; when omitted, the last step's stdout
   is returned;
@@ -1009,7 +1031,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-The current suite passes **281 tests** (1 ignored). CI also validates the 77-entry
+The current suite passes **286 tests**. CI also validates the 77-entry
 catalog and runs the checked-in examples.
 
 ### Project layout

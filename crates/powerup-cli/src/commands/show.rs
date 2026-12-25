@@ -84,15 +84,25 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
                         .map(|command| format!("command {command}"))
                 })
                 .unwrap_or_else(|| "(missing)".to_owned());
+            let retry = step.retry.as_ref().map_or_else(String::new, |retry| {
+                format!(
+                    "  {}",
+                    printer.dim(format!(
+                        "retry {}x, {}ms, x{}",
+                        retry.attempts, retry.delay_ms, retry.backoff
+                    ))
+                )
+            });
             outln!(
-                "    {}  {}{}",
+                "    {}  {}{}{}",
                 printer.accent(&step.id),
                 target,
                 if step.description.is_empty() {
                     String::new()
                 } else {
                     format!("  {}", printer.dim(&step.description))
-                }
+                },
+                retry
             );
         }
         if !flow.output.is_empty() {

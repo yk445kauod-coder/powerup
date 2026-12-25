@@ -55,6 +55,6 @@ powerup export skill eval-plan --output ./skills/eval-plan
 
 ## Related
 
-- [`prompt-engineering`](../prompt-engineering/POWERUP.md) — Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks.
+- [`prompt-engineering`](../prompt-engineering/POWERUP.md) — Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle shortcuts.
 - [`rag-design`](../rag-design/POWERUP.md) — Design retrieval-augmented generation that cites sources, handles missing evidence, and stays fresh.
 - [`agent-design`](../agent-design/POWERUP.md) — Design an agent with explicit tools, state, permissions, stop conditions, and human checkpoints.

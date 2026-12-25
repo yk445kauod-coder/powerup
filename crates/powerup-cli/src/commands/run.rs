@@ -114,6 +114,7 @@ fn step_json(step: &powerup_core::FlowStepOutcome) -> serde_json::Value {
         "command": step.command,
         "success": step.success,
         "skipped": step.skipped,
+        "attempts": step.attempts,
         "exitCode": step.exit_code,
         "stdout": step.stdout,
         "stderr": step.stderr,

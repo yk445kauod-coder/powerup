@@ -204,3 +204,60 @@ async fn stops_runaway_flow_nesting() {
     let error = outcome.steps[0].error.as_deref().unwrap_or_default();
     assert!(error.contains("maximum nesting depth"), "{error}");
 }
+
+#[tokio::test]
+async fn retries_a_failing_step_until_attempts_are_exhausted() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        &format!(
+            r#"flow:
+  steps:
+    - id: fail
+      retry:
+        attempts: 3
+        delay_ms: 1
+        backoff: 1.0
+      command: "{}"
+"#,
+            failing_command(7)
+        ),
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(!outcome.success);
+    assert_eq!(outcome.exit_code(), 7);
+    assert_eq!(outcome.steps[0].attempts, 3);
+    assert!(!outcome.steps[0].success);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn retry_succeeds_and_exposes_the_attempt_count_to_later_steps() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: flaky
+      cwd: powerup
+      retry:
+        attempts: 2
+        delay_ms: 1
+        backoff: 1.0
+      command: "sh -c 'if [ -f retry-marker ]; then echo recovered; else touch retry-marker; exit 9; fi'"
+  output: "{{steps.flaky.attempts}}|{{steps.flaky.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success);
+    assert_eq!(outcome.steps[0].attempts, 2);
+    assert_eq!(outcome.output, "2|recovered\n");
+}

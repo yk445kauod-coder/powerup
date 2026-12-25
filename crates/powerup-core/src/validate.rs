@@ -912,6 +912,27 @@ fn flow_issues(
             }
         }
 
+        if let Some(retry) = &step.retry {
+            if !(1..=10).contains(&retry.attempts) {
+                error(format!(
+                    "step `{}` retry.attempts must be between 1 and 10, found {}",
+                    step.id, retry.attempts
+                ));
+            }
+            if retry.delay_ms > 60_000 {
+                error(format!(
+                    "step `{}` retry.delay_ms must be between 0 and 60000, found {}",
+                    step.id, retry.delay_ms
+                ));
+            }
+            if !retry.backoff.is_finite() || !(1.0..=10.0).contains(&retry.backoff) {
+                error(format!(
+                    "step `{}` retry.backoff must be a finite number between 1.0 and 10.0, found {}",
+                    step.id, retry.backoff
+                ));
+            }
+        }
+
         if let Some(target) = &step.powerup {
             if target.trim().is_empty() {
                 error(format!("step `{}` powerup must not be empty", step.id));
@@ -990,7 +1011,14 @@ fn flow_issues(
             }
         }
 
-        for field in ["stdout", "stderr", "output", "exit_code", "success"] {
+        for field in [
+            "stdout",
+            "stderr",
+            "output",
+            "exit_code",
+            "success",
+            "attempts",
+        ] {
             available.insert(format!("steps.{}.{}", step.id, field));
         }
     }

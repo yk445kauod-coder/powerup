@@ -5,6 +5,8 @@
 //! steps, and can be skipped with a condition. There is no hidden scheduler;
 //! the step list is the program.
 
+use std::time::Duration;
+
 use crate::condition;
 use crate::error::{Error, Result};
 use crate::model::{FlowStep, RunSpec};
@@ -25,6 +27,8 @@ pub struct FlowStepOutcome {
     pub command: Vec<String>,
     pub success: bool,
     pub skipped: bool,
+    /// Number of attempts made; 0 for a skipped step.
+    pub attempts: u32,
     pub exit_code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
@@ -107,14 +111,14 @@ async fn run_flow_inner(
             match condition::evaluate(condition, &values) {
                 Ok(false) => {
                     outcomes.push(skipped_outcome(step));
-                    insert_step_state(&mut values, step, &skipped_run(), true);
+                    insert_step_state(&mut values, step, &skipped_run(), true, 0);
                     continue;
                 }
                 Ok(true) => {}
                 Err(error) => {
                     let run = error_run(&error);
-                    outcomes.push(step_outcome(step, &run, Some(error.to_string())));
-                    insert_step_state(&mut values, step, &run, false);
+                    outcomes.push(step_outcome(step, &run, 1, Some(error.to_string())));
+                    insert_step_state(&mut values, step, &run, false, 1);
                     failed = true;
                     if !step.continue_on_error {
                         break;
@@ -124,26 +128,15 @@ async fn run_flow_inner(
             }
         }
 
-        match run_step(powerup, step, &values, &options, store, depth + 1).await {
-            Ok(run) => {
-                last_output.clone_from(&run.stdout);
-                insert_step_state(&mut values, step, &run, run.success);
-                outcomes.push(step_outcome(step, &run, None));
-                if !run.success {
-                    failed = true;
-                    if !step.continue_on_error {
-                        break;
-                    }
-                }
-            }
-            Err(error) => {
-                let run = error_run(&error);
-                insert_step_state(&mut values, step, &run, false);
-                outcomes.push(step_outcome(step, &run, Some(error.to_string())));
-                failed = true;
-                if !step.continue_on_error {
-                    break;
-                }
+        let (run, attempts) =
+            run_step_with_retries(powerup, step, &values, &options, store, depth + 1).await;
+        last_output.clone_from(&run.stdout);
+        insert_step_state(&mut values, step, &run, run.success, attempts);
+        outcomes.push(step_outcome(step, &run, attempts, None));
+        if !run.success {
+            failed = true;
+            if !step.continue_on_error {
+                break;
             }
         }
     }
@@ -160,6 +153,41 @@ async fn run_flow_inner(
         output,
         success: !failed,
     })
+}
+
+async fn run_step_with_retries(
+    flow: &LoadedPowerup,
+    step: &FlowStep,
+    values: &InputValues,
+    options: &RunOptions,
+    store: Option<&Store>,
+    depth: usize,
+) -> (StepRun, u32) {
+    let attempts = step.retry.as_ref().map_or(1, |retry| retry.attempts.max(1));
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let run = match run_step(flow, step, values, options, store, depth).await {
+            Ok(run) => run,
+            Err(error) => error_run(&error),
+        };
+        if run.success || attempt >= attempts {
+            return (run, attempt);
+        }
+        if let Some(retry) = &step.retry {
+            let delay = retry.delay_after(attempt);
+            tracing::debug!(
+                step = step.id,
+                attempt,
+                attempts,
+                delay_ms = delay,
+                "retrying failed flow step"
+            );
+            if delay > 0 {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+        }
+    }
 }
 
 async fn run_step(
@@ -266,7 +294,13 @@ fn resolve_child(
     )))
 }
 
-fn insert_step_state(values: &mut InputValues, step: &FlowStep, run: &StepRun, success: bool) {
+fn insert_step_state(
+    values: &mut InputValues,
+    step: &FlowStep,
+    run: &StepRun,
+    success: bool,
+    attempts: u32,
+) {
     let prefix = format!("steps.{}", step.id);
     values.insert(format!("{prefix}.stdout"), run.stdout.clone());
     values.insert(format!("{prefix}.stderr"), run.stderr.clone());
@@ -276,9 +310,15 @@ fn insert_step_state(values: &mut InputValues, step: &FlowStep, run: &StepRun, s
         run.exit_code.unwrap_or(1).to_string(),
     );
     values.insert(format!("{prefix}.success"), success.to_string());
+    values.insert(format!("{prefix}.attempts"), attempts.to_string());
 }
 
-fn step_outcome(step: &FlowStep, run: &StepRun, error: Option<String>) -> FlowStepOutcome {
+fn step_outcome(
+    step: &FlowStep,
+    run: &StepRun,
+    attempts: u32,
+    error: Option<String>,
+) -> FlowStepOutcome {
     FlowStepOutcome {
         id: step.id.clone(),
         kind: if step.powerup.is_some() {
@@ -290,6 +330,7 @@ fn step_outcome(step: &FlowStep, run: &StepRun, error: Option<String>) -> FlowSt
         command: run.command.clone(),
         success: run.success,
         skipped: false,
+        attempts,
         exit_code: run.exit_code,
         stdout: run.stdout.clone(),
         stderr: run.stderr.clone(),
@@ -309,6 +350,7 @@ fn skipped_outcome(step: &FlowStep) -> FlowStepOutcome {
         command: Vec::new(),
         success: true,
         skipped: true,
+        attempts: 0,
         exit_code: None,
         stdout: String::new(),
         stderr: String::new(),

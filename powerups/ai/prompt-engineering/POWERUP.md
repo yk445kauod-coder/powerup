@@ -1,7 +1,7 @@
 ---
 name: prompt-engineering
 description: Write prompts that specify role, task, context, constraints, evidence, and output shape without
-  brittle tricks. Use when an LLM task produces vague, inconsistent, or unsafe output; a prompt is being
+  brittle shortcuts. Use when an LLM task produces vague, inconsistent, or unsafe output; a prompt is being
   copied without its assumptions; you need a reusable prompt with tests across models.
 license: MIT
 compatibility: Works with any Agent Skills compatible client. No network access is required by the instructions.
@@ -13,7 +13,7 @@ metadata:
 ---
 # prompt-engineering
 
-Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks.
+Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle shortcuts.
 
 ## When to use
 

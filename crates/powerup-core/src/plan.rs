@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::flow::MAX_FLOW_DEPTH;
-use crate::model::{FlowStep, PowerupKind, WorkingDirectory};
+use crate::model::{FlowStep, PowerupKind, RetrySpec, WorkingDirectory};
 use crate::runner::{InputValues, resolve_inputs};
 use crate::store::Store;
 use crate::template::{extract_placeholders, render, render_value};
@@ -20,7 +20,7 @@ use crate::validate::LoadedPowerup;
 pub const MAX_PLAN_DEPTH: usize = MAX_FLOW_DEPTH;
 
 /// A resolved, read-only description of what a powerup would execute.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExecutionPlan {
     pub name: String,
@@ -36,7 +36,7 @@ pub struct ExecutionPlan {
 }
 
 /// One planned command or child powerup.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanStep {
     pub id: String,
@@ -59,6 +59,8 @@ pub struct PlanStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<u64>,
     pub cwd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<RetrySpec>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub continue_on_error: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +90,7 @@ impl PlanStep {
             when: None,
             timeout_seconds,
             cwd: cwd_label(cwd),
+            retry: None,
             continue_on_error: false,
             child: None,
             dynamic,
@@ -223,6 +226,7 @@ fn plan_step(
             when: step.when.clone(),
             timeout_seconds: None,
             cwd: cwd_label(step.cwd),
+            retry: step.retry.clone(),
             continue_on_error: step.continue_on_error,
             child,
             dynamic: inputs_dynamic || child_dynamic,
@@ -250,6 +254,7 @@ fn plan_step(
         when: step.when.clone(),
         timeout_seconds: step.timeout_seconds,
         cwd: cwd_label(step.cwd),
+        retry: step.retry.clone(),
         continue_on_error: step.continue_on_error,
         child: None,
         dynamic,

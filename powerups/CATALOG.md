@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | [`agent-design`](ai/agent-design/POWERUP.md) | 0.1.0 | skill | Design an agent with explicit tools, state, permissions, stop conditions, and human checkpoints. |
 | [`eval-plan`](ai/eval-plan/POWERUP.md) | 0.1.0 | skill | Build an evaluation that measures whether an AI feature is correct, safe, and useful for its real users. |
-| [`prompt-engineering`](ai/prompt-engineering/POWERUP.md) | 0.1.0 | skill | Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks. |
+| [`prompt-engineering`](ai/prompt-engineering/POWERUP.md) | 0.1.0 | skill | Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle shortcuts. |
 | [`rag-design`](ai/rag-design/POWERUP.md) | 0.1.0 | skill | Design retrieval-augmented generation that cites sources, handles missing evidence, and stays fresh. |
 
 ## architecture (4)

@@ -682,6 +682,7 @@ fn flow_payload(powerup: &LoadedPowerup, outcome: &powerup_core::FlowOutcome) ->
             "command": step.command,
             "success": step.success,
             "skipped": step.skipped,
+            "attempts": step.attempts,
             "exitCode": step.exit_code,
             "stdout": step.stdout,
             "stderr": step.stderr,

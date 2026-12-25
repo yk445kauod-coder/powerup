@@ -109,7 +109,7 @@
     },
     {
       "category": "ai",
-      "description": "Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks.",
+      "description": "Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle shortcuts.",
       "docPath": "powerups/ai/prompt-engineering/POWERUP.md",
       "kind": "skill",
       "name": "prompt-engineering",
