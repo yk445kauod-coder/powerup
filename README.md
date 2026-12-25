@@ -6,8 +6,9 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/tricks/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/tricks/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/yk445kauod-coder/tricks/releases/latest"><img src="https://img.shields.io/github/v/release/yk445kauod-coder/tricks?color=F46623&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623.svg" alt="License: MIT"></a>
-  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/rust-1.88%2B-F46623.svg" alt="Rust 1.88+"></a>
+  <a href="https://github.com/yk445kauod-coder/tricks/releases/latest"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623.svg" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-stdio-F46623.svg" alt="MCP over stdio"></a>
 </p>
 
