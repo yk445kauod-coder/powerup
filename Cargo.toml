@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/trick-core",
+    "crates/trick-cli",
+    "crates/trick-macros",
+    "crates/trick-mcp",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+authors = ["Tricks contributors"]
+repository = "https://github.com/yk445kauod-coder/tricks"
+
+[workspace.dependencies]
+anyhow = "1.0"
+assert_cmd = "2.0"
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+dirs = "6.0"
+inventory = "0.3"
+predicates = "3.1"
+proc-macro2 = "1.0"
+quote = "1.0"
+semver = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+syn = { version = "2.0", features = ["full"] }
+tempfile = "3.14"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# Shared crate paths
+trick-core = { path = "crates/trick-core" }
+trick-mcp = { path = "crates/trick-mcp" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+strip = true
+lto = "thin"

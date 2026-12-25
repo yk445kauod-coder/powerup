@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/yk445kauod-coder/tricks/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.
+  - name: Questions and ideas
+    url: https://github.com/yk445kauod-coder/tricks/discussions
+    about: Ask a question or discuss a design before opening an issue.

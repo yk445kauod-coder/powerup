@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="tricks-logo-title tricks-logo-description">
+  <title id="tricks-logo-title">Tricks</title>
+  <desc id="tricks-logo-description">A black four-point sparkle centered inside an irregular orange circle on a white rounded square.</desc>
+  <defs>
+    <filter id="logo-shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#2B2740" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <g filter="url(#logo-shadow)">
+    <rect x="10" y="10" width="492" height="492" rx="86" fill="#FFFFFF"/>
+  </g>
+  <path fill="#F46623" d="M256 82c70-2 133 36 156 102 23 66 7 142-52 186-59 44-149 46-206 3-57-43-80-122-50-187 26-56 82-100 152-104Z"/>
+  <g transform="rotate(-4 258 258)">
+    <path fill="#141414" d="M258 133c1 71 15 106 127 125-112 19-126 54-127 125-1-71-15-106-127-125 112-19 126-54 127-125Z"/>
+  </g>
+</svg>

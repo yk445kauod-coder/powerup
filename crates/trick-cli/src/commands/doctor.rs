@@ -1,0 +1,373 @@
+use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::Result;
+use trick_core::paths::user_base_dir;
+use trick_core::{Paths, Scope, Store};
+
+use crate::style::Printer;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Ok,
+    Warn,
+    Fail,
+}
+
+#[derive(Debug, Clone)]
+struct Check {
+    label: &'static str,
+    status: Status,
+    detail: String,
+    hint: Option<String>,
+}
+
+impl Check {
+    fn ok(label: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            label,
+            status: Status::Ok,
+            detail: detail.into(),
+            hint: None,
+        }
+    }
+
+    fn warn(label: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            label,
+            status: Status::Warn,
+            detail: detail.into(),
+            hint: None,
+        }
+    }
+
+    fn fail(label: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            label,
+            status: Status::Fail,
+            detail: detail.into(),
+            hint: None,
+        }
+    }
+
+    fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+}
+
+struct Section {
+    title: &'static str,
+    checks: Vec<Check>,
+}
+
+pub fn run(printer: Printer) -> Result<u8> {
+    outln!(
+        "{} {}",
+        printer.sparkle(),
+        printer.accent_bold("tricks doctor")
+    );
+    outln!();
+
+    let sections = [
+        Section {
+            title: "Environment",
+            checks: environment_checks(),
+        },
+        Section {
+            title: "Storage",
+            checks: storage_checks(),
+        },
+        Section {
+            title: "Settings",
+            checks: settings_checks(),
+        },
+    ];
+
+    let mut warnings = 0;
+    let mut failures = 0;
+
+    for section in &sections {
+        outln!("{}", printer.accent_bold(section.title));
+        for check in &section.checks {
+            let symbol = match check.status {
+                Status::Ok => printer.green("✓"),
+                Status::Warn => printer.yellow("!"),
+                Status::Fail => printer.red("✗"),
+            };
+            outln!("  {symbol} {:<20} {}", check.label, check.detail);
+            if let Some(hint) = &check.hint {
+                outln!("      {} {}", printer.dim("hint:"), printer.dim(hint));
+            }
+            match check.status {
+                Status::Warn => warnings += 1,
+                Status::Fail => failures += 1,
+                Status::Ok => {}
+            }
+        }
+        outln!();
+    }
+
+    if failures == 0 && warnings == 0 {
+        outln!("{} all checks passed", printer.green("✓"));
+    } else if failures == 0 {
+        outln!(
+            "{} {} warning(s), no failures",
+            printer.yellow("!"),
+            warnings
+        );
+    } else {
+        outln!(
+            "{} {} failure(s), {} warning(s)",
+            printer.red("✗"),
+            failures,
+            warnings
+        );
+    }
+
+    Ok(if failures == 0 { 0 } else { 1 })
+}
+
+fn environment_checks() -> Vec<Check> {
+    let mut checks = Vec::new();
+
+    checks.push(Check::ok(
+        "os",
+        format!("{} ({})", env::consts::OS, env::consts::ARCH),
+    ));
+    checks.push(Check::ok("tricks version", env!("CARGO_PKG_VERSION")));
+
+    match dirs::home_dir() {
+        Some(home) => checks.push(Check::ok("home directory", home.display().to_string())),
+        None if env::var_os("TRICKS_HOME").is_some_and(|value| !value.is_empty()) => checks.push(
+            Check::ok("home directory", "not needed (TRICKS_HOME is set)"),
+        ),
+        None => checks.push(
+            Check::fail("home directory", "could not be determined")
+                .hint("set HOME, or set TRICKS_HOME to choose a storage directory"),
+        ),
+    }
+
+    match env::current_dir() {
+        Ok(cwd) => checks.push(Check::ok("current directory", cwd.display().to_string())),
+        Err(error) => checks.push(Check::fail("current directory", error.to_string())),
+    }
+
+    match env::var_os("PATH") {
+        Some(path) if !path.is_empty() => {
+            let count = env::split_paths(&path).count();
+            checks.push(Check::ok("PATH", format!("{count} entries")));
+        }
+        _ => checks.push(
+            Check::fail("PATH", "is not set or is empty")
+                .hint("commands are looked up through PATH when they are not absolute"),
+        ),
+    }
+
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
+    match find_in_path(shell) {
+        Some(path) => checks.push(Check::ok("shell", path.display().to_string())),
+        None => checks.push(
+            Check::warn("shell", format!("`{shell}` was not found in PATH")).hint(
+                "direct commands still work; install a shell if a trick relies on shell built-ins",
+            ),
+        ),
+    }
+
+    checks
+}
+
+fn storage_checks() -> Vec<Check> {
+    let mut checks = Vec::new();
+
+    let base = match user_base_dir() {
+        Ok(base) => base,
+        Err(error) => {
+            checks.push(Check::fail("storage base", error.to_string()));
+            return checks;
+        }
+    };
+
+    match fs::metadata(&base) {
+        Ok(metadata) if metadata.is_dir() => {
+            checks.push(Check::ok("storage base", base.display().to_string()));
+            checks.push(write_check(&base));
+        }
+        Ok(_) => checks.push(Check::fail(
+            "storage base",
+            format!("{} is not a directory", base.display()),
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => checks.push(
+            Check::warn(
+                "storage base",
+                format!("{} does not exist yet", base.display()),
+            )
+            .hint("it is created automatically by `trick install`"),
+        ),
+        Err(error) => checks.push(Check::fail(
+            "storage base",
+            format!("{}: {error}", base.display()),
+        )),
+    }
+
+    let user_tricks = base.join("tricks");
+    match fs::metadata(&user_tricks) {
+        Ok(metadata) if metadata.is_dir() => checks.push(Check::ok(
+            "installed tricks",
+            user_tricks.display().to_string(),
+        )),
+        Ok(_) => checks.push(Check::fail(
+            "installed tricks",
+            format!("{} is not a directory", user_tricks.display()),
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => checks.push(
+            Check::warn(
+                "installed tricks",
+                format!("{} does not exist yet", user_tricks.display()),
+            )
+            .hint("run `trick install <path>` to create it"),
+        ),
+        Err(error) => checks.push(Check::fail(
+            "installed tricks",
+            format!("{}: {error}", user_tricks.display()),
+        )),
+    }
+
+    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let local_tricks = cwd.join("tricks");
+    match fs::metadata(&local_tricks) {
+        Ok(metadata) if metadata.is_dir() => checks.push(Check::ok(
+            "local tricks",
+            local_tricks.display().to_string(),
+        )),
+        Ok(_) => checks.push(Check::fail(
+            "local tricks",
+            format!("{} is not a directory", local_tricks.display()),
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => checks.push(Check::ok(
+            "local tricks",
+            "not present (optional)".to_owned(),
+        )),
+        Err(error) => checks.push(Check::fail(
+            "local tricks",
+            format!("{}: {error}", local_tricks.display()),
+        )),
+    }
+
+    let store = Store::new(Paths::new(base, cwd));
+    match store.discover() {
+        Ok(discovery) => {
+            let invalid = discovery.problems.len();
+            let valid = discovery.len();
+            if invalid == 0 {
+                checks.push(Check::ok(
+                    "catalog",
+                    format!("{valid} valid trick(s), 0 invalid"),
+                ));
+            } else {
+                let paths = discovery
+                    .problems
+                    .iter()
+                    .map(|problem| problem.path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                checks.push(
+                    Check::warn(
+                        "catalog",
+                        format!("{valid} valid trick(s), {invalid} invalid"),
+                    )
+                    .hint(format!("fix or remove: {paths}")),
+                );
+            }
+
+            let mut scopes: BTreeMap<&str, Vec<Scope>> = BTreeMap::new();
+            for trick in &discovery.tricks {
+                scopes.entry(trick.name()).or_default().push(trick.scope);
+            }
+            let shadowed = scopes
+                .iter()
+                .filter(|(_, scopes)| {
+                    scopes.contains(&Scope::Local) && scopes.contains(&Scope::User)
+                })
+                .map(|(name, _)| (*name).to_owned())
+                .collect::<Vec<_>>();
+            if !shadowed.is_empty() {
+                checks.push(
+                    Check::warn(
+                        "shadowing",
+                        format!("local copy wins for: {}", shadowed.join(", ")),
+                    )
+                    .hint("this is normal when you are developing an installed trick"),
+                );
+            }
+        }
+        Err(error) => checks.push(Check::fail("catalog", error.to_string())),
+    }
+
+    checks
+}
+
+fn settings_checks() -> Vec<Check> {
+    let mut checks = Vec::new();
+
+    match env::var_os("TRICKS_HOME") {
+        Some(value) if value.is_empty() => {
+            checks.push(Check::fail("TRICKS_HOME", "is set but empty"))
+        }
+        Some(value) => checks.push(Check::ok(
+            "TRICKS_HOME",
+            PathBuf::from(value).display().to_string(),
+        )),
+        None => checks.push(Check::ok(
+            "TRICKS_HOME",
+            "not set (using your home directory)",
+        )),
+    }
+
+    if env::var_os("NO_COLOR").is_some() {
+        checks.push(Check::ok("NO_COLOR", "set (colors disabled)"));
+    } else {
+        checks.push(Check::ok("NO_COLOR", "not set"));
+    }
+
+    match env::var("RUST_LOG") {
+        Ok(value) if !value.is_empty() => checks.push(Check::ok("RUST_LOG", value)),
+        _ => checks.push(Check::ok("RUST_LOG", "not set")),
+    }
+
+    checks.push(Check::ok("MCP transport", "stdio (`trick mcp`)"));
+
+    checks
+}
+
+fn write_check(base: &Path) -> Check {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let probe = base.join(format!(".doctor-{}-{nanos}", std::process::id()));
+
+    let result = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .and_then(|mut file| file.write_all(b"tricks"));
+    let _ = fs::remove_file(&probe);
+
+    match result {
+        Ok(()) => Check::ok("storage writable", "yes"),
+        Err(error) => Check::fail("storage writable", error.to_string()),
+    }
+}
+
+fn find_in_path(binary: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH")?;
+    let file = format!("{binary}{}", env::consts::EXE_SUFFIX);
+    env::split_paths(&path)
+        .map(|directory| directory.join(&file))
+        .find(|candidate| candidate.is_file())
+}
