@@ -51,7 +51,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: trick-linux-x86_64
-          path: dist/*
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: error
 
   windows-x86_64:
@@ -81,7 +83,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: trick-windows-x86_64
-          path: dist/*
+          path: |
+            dist/*.zip
+            dist/*.sha256
           if-no-files-found: error
 
   macos-universal:
@@ -113,7 +117,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: trick-macos-universal
-          path: dist/*
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: error
 
   publish:
@@ -142,4 +148,4 @@ jobs:
               --latest \
               --notes "Prebuilt binaries for Linux x86_64, macOS (universal), and Windows x86_64. Install with scripts/install.sh or scripts/install.ps1."
           fi
-          gh release upload "$TAG" dist/* --repo "$REPO" --clobber
+          gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/*.sha256 --repo "$REPO" --clobber
