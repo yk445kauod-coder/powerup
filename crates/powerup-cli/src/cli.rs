@@ -9,6 +9,7 @@ const AFTER_HELP: &str = "Examples:
   powerup new hello-flow --flow
   powerup validate hello-powerup
   powerup test hello-powerup
+  powerup plan hello-powerup --input who=Rust
   powerup run hello-powerup --input who=Rust
   powerup run hello-flow
   powerup install ./hello-powerup
@@ -131,6 +132,16 @@ pub enum Command {
         sandbox: bool,
     },
 
+    /// Show what a powerup would run without executing it
+    Plan {
+        /// Powerup name or path
+        name: String,
+
+        /// Input as KEY=VALUE (repeatable)
+        #[arg(short = 'i', long = "input", value_name = "KEY=VALUE", action = ArgAction::Append)]
+        input: Vec<String>,
+    },
+
     /// Pack a powerup into a portable .powerup.tar.gz archive
     Pack {
         /// Powerup name or path
@@ -191,7 +202,7 @@ pub enum Command {
         force: bool,
     },
 
-    /// Search a remote registry index
+    /// Search local powerups or a remote registry index
     Search {
         /// Search term (empty lists the local or remote catalog)
         query: Option<String>,

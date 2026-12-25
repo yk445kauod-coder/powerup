@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" width="116" alt="Powerup: a black four-point sparkle inside an orange circle on a white rounded square">
+  <img src="assets/logo.jpg" width="360" alt="Powerup: a black four-point sparkle inside an orange circle on a white rounded square over a soft lavender field">
 </p>
 
 <h1 align="center">Powerup</h1>
@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.0-F46623?style=flat-square" alt="Version 0.9.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.10.0-F46623?style=flat-square" alt="Version 0.10.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -31,10 +31,10 @@
 
 > **Powerup is a single Rust binary and a two-file format for reusable capabilities.**
 > Write `POWERUP.md` for humans and agents. Write `powerup.yaml` for machines.
-> Validate it, run it, compose it, sign it, and serve it over MCP.
+> Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.9.0:** `kind: flow` composes commands and powerups, passes captured output between steps, skips steps with conditions, and returns one final output. [See flows →](#flows)
+> **New in 0.10.0:** `powerup plan` renders the exact command or flow steps without executing anything. Values that depend on earlier output stay visible as templates and are marked dynamic. [See the CLI →](#cli-reference)
 
 ## Contents
 
@@ -92,7 +92,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.9.0 · 271 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.10.0 · 281 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -207,6 +207,7 @@ cargo build --release
 
 ```sh
 powerup validate examples/hello-powerup
+powerup plan examples/hello-powerup --input who=Rust
 powerup run examples/hello-powerup --input who=Rust
 powerup run examples/greeting-flow --input who=Rust --input signature=Powerup
 powerup test examples/greeting-flow
@@ -346,6 +347,13 @@ flowchart LR
 
 `powerup list` scans `./powerups` and `~/.powerup/powerups`. `powerup install` writes to
 the user store; `powerup integrate` creates the project catalog.
+
+### Inspect before you run
+
+`powerup plan <name> [--input key=value]` resolves inputs and prints what would run
+without spawning a process. For flows it shows every step, child powerup and output
+template. Values that depend on an earlier step stay as templates and are marked
+`dynamic`, so an agent can inspect the shape of a pipeline before trusting it.
 
 ### Runtime environment
 
@@ -621,6 +629,7 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 | Command | What it does |
 | --- | --- |
+| `powerup plan <name> [--input key=value]` | Render the command or flow steps without executing anything |
 | `powerup run <name> [--input key=value] [--sandbox]` | Run a command or flow, stream output, and propagate the exit code |
 
 `--input` is repeatable. Values may contain `=`. Duplicate keys, unknown inputs and
@@ -653,7 +662,7 @@ includes `kind: "flow"`, `output` and the complete `steps` array.
 
 ### JSON output
 
-`--json` works with `new`, `list`, `show`, `run`, `validate`, `test`, `pack`, `install`,
+`--json` works with `new`, `list`, `show`, `plan`, `run`, `validate`, `test`, `pack`, `install`,
 `verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep their usual
 meaning.
 
@@ -700,7 +709,7 @@ bridge between a powerup catalog and an agent.
 | Surface | What it provides |
 | --- | --- |
 | `tools/list` | The `powerup` management tool plus one tool per powerup |
-| `tools/call` | Management actions `list`, `show`, `run`, `test`, `validate`, `verify`, or a direct per-powerup call |
+| `tools/call` | Management actions `list`, `show`, `plan`, `run`, `test`, `validate`, `verify`, or a direct per-powerup call |
 | `resources/list`, `resources/read` | Every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
 | `prompts/list`, `prompts/get` | Every powerup as a prompt, with an optional `task` argument |
 
@@ -728,11 +737,15 @@ unrelated servers in `.mcp.json`. Replacing an existing `powerup` entry requires
 ### Example requests
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"run","name":"hello-powerup","inputs":{"who":"Rust"}}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"plan","name":"hello-powerup","inputs":{"who":"Rust"}}}}
 ```
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"hello-powerup","arguments":{"who":"Rust"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"run","name":"hello-powerup","inputs":{"who":"Rust"}}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"hello-powerup","arguments":{"who":"Rust"}}}
 ```
 
 The result is a normal MCP tool result whose text is pretty-printed JSON. Execution
@@ -843,7 +856,7 @@ package before you install it.
 
 | Layer | Guarantee |
 | --- | --- |
-| Validation | Manifests, docs, inputs, templates, flows, timeouts and permissions are checked before execution |
+| Validation and plans | Manifests, docs, inputs, templates, flows, timeouts and permissions are checked before execution; `plan` renders the result without spawning a process |
 | Packs | `.powerup.tar.gz` plus a `sha256sum`-compatible `.sha256` sidecar |
 | Signatures | Detached Ed25519 `.sig` sidecars; `verify` can pin a public key or require a signature |
 | Extraction | Rejects absolute paths, `..`, symlinks, hard links, duplicate entries, and archives over 4096 entries or 128 MiB uncompressed |
@@ -949,6 +962,16 @@ by name from a registry index.
 </details>
 
 <details>
+<summary><strong>Can I see what will run before executing it?</strong></summary>
+
+Yes. Run `powerup plan <name> --input key=value`. It resolves inputs, expands static
+child powerups, and prints every command or flow step. Values that depend on an earlier
+step remain as templates and are marked `dynamic`; use `powerup run` when you are ready
+to execute.
+
+</details>
+
+<details>
 <summary><strong>Is the format stable?</strong></summary>
 
 Powerup is pre-1.0. The format is documented and validated, but changes are recorded in
@@ -969,7 +992,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-The current suite passes **271 tests** (1 ignored). CI also validates the 77-entry
+The current suite passes **281 tests** (1 ignored). CI also validates the 77-entry
 catalog and runs the checked-in examples.
 
 ### Project layout
@@ -978,7 +1001,7 @@ catalog and runs the checked-in examples.
 powerup/
 ├── Cargo.toml
 ├── crates/
-│   ├── powerup-core/      # model, validation, storage, execution, flows, packs, registry
+│   ├── powerup-core/      # model, validation, storage, execution, flows, plans, packs, registry
 │   ├── powerup-cli/       # the `powerup` binary
 │   ├── powerup-macros/    # the #[powerup] attribute macro
 │   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts
@@ -993,8 +1016,8 @@ powerup/
 │   ├── sandboxed-hello/   # Linux sandbox example
 │   └── ...                # skills and integrations
 ├── assets/
-│   ├── logo.svg
-│   └── logo.jpg
+│   ├── logo.jpg
+│   └── logo.svg
 ├── scripts/
 │   ├── install.sh         # Linux/macOS binary installer
 │   └── install.ps1        # Windows binary installer
@@ -1043,8 +1066,9 @@ checksums, and publishes a GitHub release.
 
 ### Brand
 
-The mark is a black four-point sparkle inside an irregular orange circle on a white
-rounded square. The accent is **`#F46623`**. Assets live in [`assets/`](assets/).
+The primary mark is the original `assets/logo.jpg` artwork: a black four-point sparkle
+inside an irregular orange circle on a white rounded square over a soft lavender field.
+The accent is **`#F46623`**. Assets live in [`assets/`](assets/).
 The voice is playful but technical: say what it does, then show the command.
 
 ---

@@ -1,5 +1,5 @@
 //! Core building blocks for Powerup: manifests, validation, storage, templates,
-//! command execution, declarative flows and the Rust powerup registry.
+//! command execution, declarative flows, static plans and the Rust powerup registry.
 //!
 //! The crate is deliberately free of terminal concerns so the CLI, the MCP
 //! server and Rust programs can share exactly the same behaviour.
@@ -12,6 +12,7 @@ pub mod flow;
 pub mod model;
 pub mod pack;
 pub mod paths;
+pub mod plan;
 pub mod registry;
 pub mod remote;
 pub mod runner;
@@ -32,6 +33,7 @@ pub use model::{
     Permissions, PowerupKind, RunSpec, WorkingDirectory,
 };
 pub use paths::{HOME_ENV, Paths};
+pub use plan::{ExecutionPlan, MAX_PLAN_DEPTH, PlanStep, plan_powerup};
 pub use registry::{RegisteredPowerup, RegistryError};
 pub use remote::{
     Download, REGISTRY_ENV, RegistryEntry, RegistryIndex, download_pack, fetch_index,

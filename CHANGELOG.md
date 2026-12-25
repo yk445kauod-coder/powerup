@@ -6,6 +6,24 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+### Added
+
+- `powerup plan <name> [--input key=value]` renders the exact command or flow
+  steps without spawning a process. Static child powerups expand recursively;
+  values that depend on earlier step output remain as templates and are marked
+  `dynamic`.
+- The MCP management tool exposes the same `plan` action, so agents can inspect
+  a capability before running it.
+- `powerup plan --json` returns a structured plan with inputs, commands, env,
+  timeouts, conditions, child plans and dynamic markers.
+
+### Changed
+
+- The README now documents inspection-before-execution, the plan command, and
+  the MCP `plan` action.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added

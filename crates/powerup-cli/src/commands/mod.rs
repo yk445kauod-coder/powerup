@@ -8,6 +8,7 @@ pub mod key;
 pub mod list;
 pub mod new;
 pub mod pack;
+pub mod plan;
 pub mod run;
 pub mod search;
 pub mod show;

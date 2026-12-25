@@ -142,6 +142,9 @@ pub enum Error {
     #[error("invalid flow: {message}")]
     Flow { message: String },
 
+    #[error("cannot plan powerup: {message}")]
+    Plan { message: String },
+
     #[error("no test files found in `{dir}`; add tests/*.yaml")]
     TestsMissing { dir: PathBuf },
 

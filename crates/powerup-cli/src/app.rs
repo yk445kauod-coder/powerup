@@ -22,6 +22,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 | Command::Validate { .. }
                 | Command::Test { .. }
                 | Command::Run { .. }
+                | Command::Plan { .. }
                 | Command::Pack { .. }
                 | Command::Install { .. }
                 | Command::Verify { .. }
@@ -33,7 +34,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
         )
     {
         anyhow::bail!(
-            "--json is supported by new, list, catalog, show, run, validate, test, pack, install, verify, search, key, sign, integrate and doctor"
+            "--json is supported by new, list, catalog, show, run, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor"
         );
     }
 
@@ -84,6 +85,11 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let inputs = util::parse_inputs(&input)?;
             let store = open_store()?;
             commands::run::run(&store, &name, inputs, sandbox, printer, json).await
+        }
+        Command::Plan { name, input } => {
+            let inputs = util::parse_inputs(&input)?;
+            let store = open_store()?;
+            commands::plan::run(&store, &name, inputs, printer, json)
         }
         Command::Pack {
             name,

@@ -157,7 +157,7 @@ async fn ping_and_tools_list_work() {
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["action"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["action"]["enum"],
-        json!(["list", "show", "run", "test", "validate", "verify"])
+        json!(["list", "show", "plan", "run", "test", "validate", "verify"])
     );
 }
 
@@ -208,6 +208,35 @@ async fn shows_a_powerup_with_inputs_and_docs() {
     assert_eq!(payload["inputs"][0]["name"], "who");
     assert_eq!(payload["inputs"][0]["default"], "world");
     assert_eq!(payload["inputs"][0]["type"], "string");
+}
+
+#[tokio::test]
+async fn plans_a_powerup_without_running_it() {
+    let sandbox = Sandbox::new();
+    write_powerup(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    let response = respond(
+        &sandbox.server(),
+        &call_message(
+            15,
+            json!({
+                "action": "plan",
+                "name": "hello-powerup",
+                "inputs": { "who": "Rust" }
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+
+    assert_eq!(payload["kind"], "executable");
+    assert_eq!(payload["inputs"]["who"], "Rust");
+    assert_eq!(
+        payload["steps"][0]["command"],
+        json!(["echo", "Hello,", "Rust!"])
+    );
+    assert_eq!(payload["dynamic"], false);
 }
 
 #[tokio::test]

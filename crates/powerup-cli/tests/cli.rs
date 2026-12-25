@@ -395,6 +395,65 @@ fn run_reports_a_missing_executable() {
         .stderr(predicate::str::contains("could not start command"));
 }
 
+#[cfg(unix)]
+#[test]
+fn plan_shows_the_command_without_running_it() {
+    let sandbox = Sandbox::new();
+    let root = write_local(
+        &sandbox,
+        "marker-powerup",
+        "sh -c 'echo ran > marker'",
+        NO_INPUTS,
+    );
+
+    sandbox
+        .cmd()
+        .args(["plan", "marker-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Command"))
+        .stdout(predicate::str::contains("echo ran > marker"));
+
+    assert!(
+        !root.join("marker").exists(),
+        "plan must not execute the command"
+    );
+}
+
+#[test]
+fn plan_json_marks_step_dependent_values_as_dynamic() {
+    let sandbox = Sandbox::new();
+    write_flow(&sandbox, "greeting-flow");
+
+    sandbox
+        .cmd()
+        .args(["--json", "plan", "greeting-flow", "--input", "who=Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"dynamic\": true"))
+        .stdout(predicate::str::contains("\"id\": \"banner\""))
+        .stdout(predicate::str::contains(
+            "\"commandTemplate\": \"echo [{{steps.greet.stdout}}]\"",
+        ));
+}
+
+#[test]
+fn plan_rejects_a_skill_with_a_clear_message() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args(["new", "helper", "--skill"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["plan", "helper"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("instruction-only"));
+}
+
 #[test]
 fn install_copies_a_powerup_and_requires_force_to_replace() {
     let sandbox = Sandbox::new();
@@ -762,7 +821,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, run, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, run, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
