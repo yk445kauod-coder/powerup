@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="tricks-logo-title tricks-logo-description">
-  <title id="tricks-logo-title">Tricks</title>
-  <desc id="tricks-logo-description">A black four-point sparkle centered inside an irregular orange circle on a white rounded square.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="powerups-logo-title powerups-logo-description">
+  <title id="powerups-logo-title">Powerup</title>
+  <desc id="powerups-logo-description">A black four-point sparkle centered inside an irregular orange circle on a white rounded square.</desc>
   <defs>
     <filter id="logo-shadow" x="-20%" y="-20%" width="140%" height="150%">
       <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#2B2740" flood-opacity="0.18"/>

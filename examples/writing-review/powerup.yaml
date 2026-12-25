@@ -1,0 +1,8 @@
+name: writing-review
+version: 0.1.0
+description: Tighten a draft while preserving the author's voice.
+author: ""
+tags:
+  - writing
+  - editing
+kind: skill

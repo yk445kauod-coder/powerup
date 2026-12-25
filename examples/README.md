@@ -1,0 +1,24 @@
+# Examples
+
+Every directory here is a complete, validated powerup.
+
+| Example | Kind | What it shows |
+| --- | --- | --- |
+| `hello-powerup` | executable | One input, one command template, live output |
+| `code-review` | skill | Agent instructions, `scripts/` and `references/` |
+| `writing-review` | skill | Editing workflow with an output contract |
+| `design-review` | skill | Interface critique and accessibility checks |
+| `video-shotlist` | skill | Production planning with a shot table |
+
+```sh
+powerup validate examples/hello-powerup
+powerup run examples/hello-powerup --input who=Rust
+powerup show examples/code-review
+```
+
+Skill powerups do not run a command. Load them through an MCP prompt or resource, or
+copy them into an Agent Skills directory:
+
+```sh
+powerup export skill examples/code-review --output ./code-review-skill
+```

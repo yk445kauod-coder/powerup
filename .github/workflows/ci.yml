@@ -49,3 +49,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
+
+  examples:
+    name: examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p powerup-cli
+      - name: Validate every example
+        run: |
+          set -euo pipefail
+          for dir in examples/*/; do
+            ./target/debug/powerup validate "$dir"
+          done
+      - name: Run the executable example
+        run: ./target/debug/powerup run examples/hello-powerup --input who=CI
+      - name: Round-trip a skill
+        run: |
+          set -euo pipefail
+          ./target/debug/powerup export skill examples/code-review --output "$RUNNER_TEMP/code-review-skill"
+          ./target/debug/powerup import skill "$RUNNER_TEMP/code-review-skill" --output "$RUNNER_TEMP/code-review-imported"
+          ./target/debug/powerup validate "$RUNNER_TEMP/code-review-imported"

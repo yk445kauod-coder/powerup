@@ -1,0 +1,166 @@
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+use crate::validate::ValidationReport;
+
+/// Convenient result alias used throughout the core crate.
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// Every error produced by `powerup-core` carries enough context to be shown to a user.
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("could not find `{file}` in `{dir}`")]
+    ManifestMissing { dir: PathBuf, file: &'static str },
+
+    #[error("could not find `POWERUP.md` in `{dir}`")]
+    DocumentationMissing { dir: PathBuf },
+
+    #[error("path does not exist: `{path}`")]
+    PathNotFound { path: PathBuf },
+
+    #[error("could not read `{path}`: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not write `{path}`: {source}")]
+    Write {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not create directory `{path}`: {source}")]
+    CreateDir {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not remove `{path}`: {source}")]
+    Remove {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not copy `{from}` to `{to}`: {source}")]
+    Copy {
+        from: PathBuf,
+        to: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not inspect `{path}`: {source}")]
+    Inspect {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error(
+        "cannot install `{path}`: symbolic links are not supported; copy the real file into the powerup"
+    )]
+    UnsupportedSymlink { path: PathBuf },
+
+    #[error("cannot install `{path}`: only regular files and directories are supported")]
+    UnsupportedFileType { path: PathBuf },
+
+    #[error("invalid YAML in `{path}`: {source}")]
+    Yaml {
+        path: PathBuf,
+        #[source]
+        source: serde_yaml::Error,
+    },
+
+    #[error("invalid frontmatter in `{path}`: {source}")]
+    Doc {
+        path: PathBuf,
+        #[source]
+        source: crate::doc::DocError,
+    },
+
+    #[error("invalid powerup at `{path}`:\n{report}")]
+    Invalid {
+        path: PathBuf,
+        report: ValidationReport,
+    },
+
+    #[error("could not determine the current working directory: {0}")]
+    CurrentDir(#[source] std::io::Error),
+
+    #[error(
+        "could not determine your home directory; set POWERUP_HOME to choose where powerups live"
+    )]
+    HomeDir,
+
+    #[error("POWERUP_HOME is set but empty")]
+    EmptyHomeOverride,
+
+    #[error("unknown input `{name}` for powerup `{powerup}`; accepted inputs: {accepted}")]
+    UnknownInput {
+        powerup: String,
+        name: String,
+        accepted: String,
+    },
+
+    #[error("missing required input `{name}` for powerup `{powerup}`")]
+    MissingInput { powerup: String, name: String },
+
+    #[error("invalid value for input `{name}`: {message}")]
+    InvalidInput { name: String, message: String },
+
+    #[error("invalid placeholder in command: {message}")]
+    Template { message: String },
+
+    #[error("invalid powerup name `{name}`: {reason}")]
+    InvalidName { name: String, reason: &'static str },
+
+    #[error("powerup `{name}` was not found; searched: {searched}")]
+    PowerupNotFound { name: String, searched: String },
+
+    #[error("powerup `{name}` is already installed at `{path}`; use `--force` to replace it")]
+    InstallExists { name: String, path: PathBuf },
+
+    #[error("the powerup command is empty")]
+    EmptyCommand,
+
+    #[error("powerup `{name}` is instruction-only; it has no run.command to execute")]
+    NotExecutable { name: String },
+
+    #[error("`{path}` is missing the YAML frontmatter required by Agent Skills")]
+    SkillFrontmatterMissing { path: PathBuf },
+
+    #[error("cannot write skill to `{path}`: it already exists")]
+    SkillTargetExists { path: PathBuf },
+
+    #[error("skill source `{path}` has no SKILL.md")]
+    SkillFileMissing { path: PathBuf },
+
+    #[error("invalid skill `{path}`: {reason}")]
+    SkillInvalid { path: PathBuf, reason: String },
+
+    #[error("cannot export a skill into its own source directory `{path}`")]
+    SkillTargetInsideSource { path: PathBuf },
+
+    #[error("could not start command `{program}`: {source}")]
+    Spawn {
+        program: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("could not run command `{program}`: {source}")]
+    Run {
+        program: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("manifest `{path}` parsed but could not be loaded; this is a Powerup bug")]
+    Internal { path: PathBuf },
+}

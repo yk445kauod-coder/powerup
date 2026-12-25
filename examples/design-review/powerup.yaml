@@ -1,0 +1,8 @@
+name: design-review
+version: 0.1.0
+description: Review an interface for hierarchy, usability and accessibility.
+author: ""
+tags:
+  - design
+  - accessibility
+kind: skill

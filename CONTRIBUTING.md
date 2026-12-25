@@ -1,6 +1,6 @@
-# Contributing to Tricks
+# Contributing to Powerup
 
-Thanks for improving Tricks. This project values small, complete changes with
+Thanks for improving Powerup. This project values small, complete changes with
 tests and clear error messages.
 
 ## Local toolchain
@@ -14,16 +14,16 @@ End users install a prebuilt binary and do not need Rust. Contributors need:
 ## Set up
 
 ```sh
-git clone https://github.com/yk445kauod-coder/tricks.git
-cd tricks
+git clone https://github.com/yk445kauod-coder/powerup.git
+cd powerup
 cargo test --workspace
 ```
 
 Try the checked-in example before changing the runner:
 
 ```sh
-cargo run -p trick-cli -- validate examples/hello-trick
-cargo run -p trick-cli -- run examples/hello-trick --input who=contributor
+cargo run -p powerup-cli -- validate examples/hello-powerup
+cargo run -p powerup-cli -- run examples/hello-powerup --input who=contributor
 ```
 
 ## Before opening a pull request
@@ -41,7 +41,7 @@ Keep these invariants:
 - No `unsafe`, `unwrap`, `expect`, `panic`, `todo!` or `unimplemented!` in
   library or binary targets. Tests may opt out where a panic is the test failure.
 - User input returns an error; it never panics.
-- Paths go through `dirs` and `trick-core::Paths`. Never hard-code `~` or a
+- Paths go through `dirs` and `powerup-core::Paths`. Never hard-code `~` or a
   platform separator in code.
 - Error messages say what failed, where, and what the user can do next.
 - New behavior needs a unit or integration test. Bug fixes need a regression test.
@@ -50,7 +50,7 @@ Keep these invariants:
 
 ## Compatibility
 
-`trick.yaml` and `TRICK.md` are public formats. A change to their meaning, the CLI
+`powerup.yaml` and `POWERUP.md` are public formats. A change to their meaning, the CLI
 output used by scripts, or the MCP tool schema is a breaking change and needs a
 migration note in the pull request and `CHANGELOG.md`.
 
@@ -61,7 +61,7 @@ Use a short imperative subject, for example:
 ```text
 fix: reject duplicate input names
 feat: expose the MCP tool description
-docs: document TRICK_INPUT_ variables
+docs: document POWERUP_INPUT_ variables
 ```
 
 One pull request should solve one problem. Describe the problem, the chosen

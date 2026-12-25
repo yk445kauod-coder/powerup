@@ -1,0 +1,131 @@
+use anyhow::Result;
+use powerup_core::model::value_to_string;
+use powerup_core::{InputSpec, LoadedPowerup, Store};
+
+use crate::style::Printer;
+
+pub fn run(store: &Store, name: &str, printer: Printer) -> Result<u8> {
+    let powerup = store.resolve(name)?;
+
+    outln!(
+        "{} {}",
+        printer.sparkle(),
+        printer.accent_bold(powerup.name())
+    );
+    outln!();
+
+    field(printer, "Version", powerup.version());
+    field(printer, "Kind", powerup.manifest().kind);
+    field(printer, "Description", powerup.description());
+    field(printer, "Source", source_label(store, &powerup));
+    field(printer, "Manifest", powerup.manifest_path().display());
+    field(
+        printer,
+        "Author",
+        if powerup.manifest().author.is_empty() {
+            "-".to_owned()
+        } else {
+            powerup.manifest().author.clone()
+        },
+    );
+    field(
+        printer,
+        "Tags",
+        if powerup.tags().is_empty() {
+            "-".to_owned()
+        } else {
+            powerup.tags().join(", ")
+        },
+    );
+
+    print_inputs(powerup.inputs(), printer);
+    field(
+        printer,
+        "Command",
+        powerup
+            .manifest()
+            .run_command()
+            .unwrap_or("(none: instruction-only skill)"),
+    );
+    outln!();
+
+    outln!(
+        "{}  {}",
+        printer.accent_bold("POWERUP.md"),
+        printer.dim(powerup.doc_path().display())
+    );
+    if powerup.doc().trim().is_empty() {
+        outln!("{}", printer.dim("(the documentation file is empty)"));
+    } else {
+        out!("{}", powerup.doc());
+        if !powerup.doc().ends_with('\n') {
+            outln!();
+        }
+    }
+
+    Ok(0)
+}
+
+fn field(printer: Printer, label: &str, value: impl std::fmt::Display) {
+    let padding = 12usize.saturating_sub(label.chars().count());
+    outln!("  {}{} {}", printer.bold(label), " ".repeat(padding), value);
+}
+
+fn print_inputs(inputs: &[InputSpec], printer: Printer) {
+    if inputs.is_empty() {
+        field(printer, "Inputs", "none");
+        return;
+    }
+
+    outln!("  {}", printer.bold("Inputs"));
+    let width = inputs
+        .iter()
+        .map(|input| input.name.chars().count())
+        .max()
+        .unwrap_or(4);
+
+    for input in inputs {
+        let required = if input.required {
+            "required"
+        } else {
+            "optional"
+        };
+        let mut line = format!(
+            "    {:<width$}  {:<7}  {:<8}",
+            input.name,
+            input.kind.as_str(),
+            required
+        );
+
+        if let Ok(Some(default)) = input.default_string() {
+            line.push_str(&format!("  default: {default}"));
+        }
+        if !input.choices.is_empty() {
+            let choices = input
+                .choices
+                .iter()
+                .map(|value| value_to_string(input.kind, value).unwrap_or_else(|_| "?".to_owned()))
+                .collect::<Vec<_>>()
+                .join(", ");
+            line.push_str(&format!("  choices: {choices}"));
+        }
+        if !input.description.is_empty() {
+            line.push_str(&format!("  {}", input.description));
+        }
+
+        outln!("{line}");
+    }
+}
+
+fn source_label(store: &Store, powerup: &LoadedPowerup) -> String {
+    let local = store.paths().local_powerups_dir().join(powerup.name());
+    let user = store.paths().user_powerups_dir().join(powerup.name());
+    let scope = if powerup.root() == local {
+        "local"
+    } else if powerup.root() == user {
+        "installed"
+    } else {
+        "path"
+    };
+    format!("{scope} ({})", powerup.root().display())
+}

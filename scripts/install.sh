@@ -1,13 +1,13 @@
 #!/bin/sh
-# Install a prebuilt Tricks binary. No Rust toolchain is required.
+# Install a prebuilt Powerup binary. No Rust toolchain is required.
 set -eu
 
-REPO="${TRICK_REPO:-yk445kauod-coder/tricks}"
-VERSION="${TRICK_VERSION:-}"
-INSTALL_DIR="${TRICK_INSTALL_DIR:-}"
+REPO="${POWERUP_REPO:-yk445kauod-coder/powerup}"
+VERSION="${POWERUP_VERSION:-}"
+INSTALL_DIR="${POWERUP_INSTALL_DIR:-}"
 
 die() {
-    printf 'trick installer: %s\n' "$1" >&2
+    printf 'powerup installer: %s\n' "$1" >&2
     exit 1
 }
 
@@ -41,7 +41,7 @@ if [ -z "$VERSION" ]; then
     VERSION="$(fetch "https://api.github.com/repos/$REPO/releases/latest" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' \
         | head -n 1)"
-    [ -n "$VERSION" ] || die "could not find the latest release; set TRICK_VERSION=v0.1.1"
+    [ -n "$VERSION" ] || die "could not find the latest release; set POWERUP_VERSION=v0.2.0"
 fi
 
 case "$VERSION" in
@@ -49,9 +49,9 @@ case "$VERSION" in
     *) VERSION="v$VERSION" ;;
 esac
 
-ASSET="trick-${VERSION}-${TARGET}.tar.gz"
+ASSET="powerup-${VERSION}-${TARGET}.tar.gz"
 BASE="https://github.com/$REPO/releases/download/$VERSION"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/trick-install.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/powerup-install.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 if ! fetch "$BASE/$ASSET" > "$TMP/$ASSET"; then
@@ -69,32 +69,32 @@ if fetch "$BASE/$ASSET.sha256" > "$TMP/$ASSET.sha256" 2>/dev/null; then
     fi
     [ "$EXPECTED" = "$ACTUAL" ] || die "checksum mismatch for $ASSET"
 else
-    printf 'trick installer: warning: no checksum published for %s\n' "$ASSET" >&2
+    printf 'powerup installer: warning: no checksum published for %s\n' "$ASSET" >&2
 fi
 
 if ! tar -xzf "$TMP/$ASSET" -C "$TMP"; then
     die "could not extract $ASSET"
 fi
-[ -f "$TMP/trick" ] || die "archive did not contain the trick binary"
+[ -f "$TMP/powerup" ] || die "archive did not contain the powerup binary"
 
 if [ -z "$INSTALL_DIR" ]; then
-    [ -n "${HOME:-}" ] || die "HOME is not set; set TRICK_INSTALL_DIR"
+    [ -n "${HOME:-}" ] || die "HOME is not set; set POWERUP_INSTALL_DIR"
     INSTALL_DIR="$HOME/.local/bin"
 fi
 mkdir -p "$INSTALL_DIR"
 
 if command -v install >/dev/null 2>&1; then
-    install -m 755 "$TMP/trick" "$INSTALL_DIR/trick"
+    install -m 755 "$TMP/powerup" "$INSTALL_DIR/powerup"
 else
-    cp "$TMP/trick" "$INSTALL_DIR/trick"
-    chmod 755 "$INSTALL_DIR/trick"
+    cp "$TMP/powerup" "$INSTALL_DIR/powerup"
+    chmod 755 "$INSTALL_DIR/powerup"
 fi
 
-printf 'Installed trick %s to %s/trick\n' "$VERSION" "$INSTALL_DIR"
+printf 'Installed powerup %s to %s/powerup\n' "$VERSION" "$INSTALL_DIR"
 case ":${PATH:-}:" in
     *":$INSTALL_DIR:"*) ;;
     *)
         printf 'Add %s to PATH, for example:\n  export PATH="%s:$PATH"\n' "$INSTALL_DIR" "$INSTALL_DIR"
         ;;
 esac
-"$INSTALL_DIR/trick" --version
+"$INSTALL_DIR/powerup" --version

@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with the CLI, the trick format, the macro or MCP.
+description: Report a problem with the CLI, the powerup format, the macro or MCP.
 title: "bug: "
 labels: ["bug"]
 body:
@@ -14,7 +14,7 @@ body:
       label: What happened?
       description: The actual behaviour, including the exact command and output.
       placeholder: |
-        $ trick run ...
+        $ powerup run ...
         error: ...
     validations:
       required: true
@@ -30,7 +30,7 @@ body:
     id: reproduce
     attributes:
       label: Minimal reproduction
-      description: A trick.yaml, TRICK.md or repository link that reproduces the problem.
+      description: A powerup.yaml, POWERUP.md or repository link that reproduces the problem.
       render: yaml
     validations:
       required: false
@@ -38,8 +38,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Tricks version
-      placeholder: "trick --version, or the commit SHA"
+      label: Powerup version
+      placeholder: "powerup --version, or the commit SHA"
     validations:
       required: true
 

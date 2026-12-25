@@ -384,6 +384,65 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "powerup-cli"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "clap",
+ "dirs",
+ "powerup-core",
+ "powerup-mcp",
+ "predicates",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "powerup-core"
+version = "0.2.0"
+dependencies = [
+ "dirs",
+ "inventory",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "powerup-macros"
+version = "0.2.0"
+dependencies = [
+ "powerup-core",
+ "proc-macro2",
+ "quote",
+ "serde_json",
+ "syn 2.0.119",
+ "tokio",
+]
+
+[[package]]
+name = "powerup-mcp"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "powerup-core",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "predicates"
 version = "3.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -758,64 +817,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
-]
-
-[[package]]
-name = "trick-cli"
-version = "0.1.1"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "clap",
- "dirs",
- "predicates",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "trick-core",
- "trick-mcp",
-]
-
-[[package]]
-name = "trick-core"
-version = "0.1.1"
-dependencies = [
- "dirs",
- "inventory",
- "semver",
- "serde",
- "serde_json",
- "serde_yaml",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "trick-macros"
-version = "0.1.1"
-dependencies = [
- "proc-macro2",
- "quote",
- "serde_json",
- "syn 2.0.119",
- "tokio",
- "trick-core",
-]
-
-[[package]]
-name = "trick-mcp"
-version = "0.1.1"
-dependencies = [
- "anyhow",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "trick-core",
 ]
 
 [[package]]

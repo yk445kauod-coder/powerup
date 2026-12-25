@@ -1,0 +1,8 @@
+name: code-review
+version: 0.1.0
+description: Review a diff and report concrete, actionable defects.
+author: ""
+tags:
+  - coding
+  - review
+kind: skill

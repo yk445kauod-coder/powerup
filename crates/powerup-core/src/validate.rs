@@ -1,0 +1,645 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use semver::Version;
+
+use crate::doc::PowerupDoc;
+use crate::error::{Error, Result};
+use crate::model::{DOC_FILE, InputSpec, MANIFEST_FILE, Manifest, PowerupKind, value_to_string};
+use crate::template::{TemplateError, extract_placeholders, split_command};
+
+/// Maximum length of a powerup name or input name.
+pub const NAME_MAX_LEN: usize = 64;
+
+/// Checks the public naming rules for a powerup.
+///
+/// Names are lowercase ASCII, start with a letter or digit, and use single
+/// hyphens between words.
+pub fn validate_name(name: &str) -> std::result::Result<(), &'static str> {
+    if name.is_empty() {
+        return Err("it must not be empty");
+    }
+    if name.chars().count() > NAME_MAX_LEN {
+        return Err("it must be at most 64 characters");
+    }
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err("it must not be empty");
+    };
+    if !(first.is_ascii_lowercase() || first.is_ascii_digit()) {
+        return Err("it must start with a lowercase letter or digit");
+    }
+    if !name
+        .chars()
+        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+    {
+        return Err("it may only contain lowercase letters, digits and hyphens");
+    }
+    if name.ends_with('-') {
+        return Err("it must not end with a hyphen");
+    }
+    if name.contains("--") {
+        return Err("it must not contain two hyphens in a row");
+    }
+    Ok(())
+}
+
+/// Checks the naming rules for a declared input.
+pub fn validate_input_name(name: &str) -> std::result::Result<(), &'static str> {
+    if name.is_empty() {
+        return Err("it must not be empty");
+    }
+    if name.chars().count() > NAME_MAX_LEN {
+        return Err("it must be at most 64 characters");
+    }
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err("it must not be empty");
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return Err("it must start with a letter or underscore");
+    }
+    if !name
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    {
+        return Err("it may only contain letters, digits, underscores and hyphens");
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+impl std::fmt::Display for Severity {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationIssue {
+    pub severity: Severity,
+    pub message: String,
+    pub file: Option<PathBuf>,
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+}
+
+impl ValidationIssue {
+    pub fn error(message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Error,
+            message: message.into(),
+            file: None,
+            line: None,
+            column: None,
+        }
+    }
+
+    pub fn warning(message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Warning,
+            message: message.into(),
+            file: None,
+            line: None,
+            column: None,
+        }
+    }
+
+    pub fn at(mut self, file: impl Into<PathBuf>) -> Self {
+        self.file = Some(file.into());
+        self
+    }
+
+    pub fn on_line(mut self, line: usize, column: usize) -> Self {
+        self.line = Some(line);
+        self.column = Some(column);
+        self
+    }
+}
+
+impl std::fmt::Display for ValidationIssue {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}: ", self.severity)?;
+        if let Some(file) = &self.file {
+            write!(formatter, "{}", file.display())?;
+            if let Some(line) = self.line {
+                write!(formatter, ":{line}")?;
+                if let Some(column) = self.column {
+                    write!(formatter, ":{column}")?;
+                }
+            }
+            write!(formatter, ": ")?;
+        }
+        formatter.write_str(&self.message)
+    }
+}
+
+/// Everything found while validating one powerup.
+#[derive(Debug, Clone)]
+pub struct ValidationReport {
+    pub root: PathBuf,
+    pub manifest_path: PathBuf,
+    pub doc_path: PathBuf,
+    pub issues: Vec<ValidationIssue>,
+}
+
+impl ValidationReport {
+    pub fn is_valid(&self) -> bool {
+        !self
+            .issues
+            .iter()
+            .any(|issue| issue.severity == Severity::Error)
+    }
+
+    pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == Severity::Error)
+    }
+
+    pub fn warnings(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity == Severity::Warning)
+    }
+
+    pub fn error_count(&self) -> usize {
+        self.errors().count()
+    }
+
+    pub fn warning_count(&self) -> usize {
+        self.warnings().count()
+    }
+}
+
+impl std::fmt::Display for ValidationReport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.issues.is_empty() {
+            return formatter.write_str("no issues found");
+        }
+        for (index, issue) in self.issues.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("\n")?;
+            }
+            write!(formatter, "  {issue}")?;
+        }
+        Ok(())
+    }
+}
+
+/// A powerup that has been read and validated.
+#[derive(Debug, Clone)]
+pub struct LoadedPowerup {
+    root: PathBuf,
+    manifest: Manifest,
+    doc: String,
+}
+
+impl LoadedPowerup {
+    pub fn load(path: &Path) -> Result<Self> {
+        let inspection = inspect(path)?;
+        let report = inspection.report();
+        if !report.is_valid() {
+            return Err(Error::Invalid {
+                path: report.root.clone(),
+                report,
+            });
+        }
+
+        let manifest = inspection.manifest.ok_or_else(|| Error::Internal {
+            path: inspection.manifest_path.clone(),
+        })?;
+        let doc = inspection.doc.ok_or_else(|| Error::DocumentationMissing {
+            dir: inspection.root.clone(),
+        })?;
+
+        Ok(Self {
+            root: inspection.root,
+            manifest,
+            doc,
+        })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn manifest_path(&self) -> PathBuf {
+        self.root.join(MANIFEST_FILE)
+    }
+
+    pub fn doc_path(&self) -> PathBuf {
+        self.root.join(DOC_FILE)
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    pub fn doc(&self) -> &str {
+        &self.doc
+    }
+
+    pub fn name(&self) -> &str {
+        &self.manifest.name
+    }
+
+    pub fn version(&self) -> &str {
+        &self.manifest.version
+    }
+
+    pub fn description(&self) -> &str {
+        &self.manifest.description
+    }
+
+    pub fn tags(&self) -> &[String] {
+        &self.manifest.tags
+    }
+
+    pub fn inputs(&self) -> &[InputSpec] {
+        &self.manifest.inputs
+    }
+}
+
+/// Validates a directory or a `powerup.yaml` file and returns all findings.
+pub fn validate_path(path: &Path) -> Result<ValidationReport> {
+    Ok(inspect(path)?.report())
+}
+
+struct Inspection {
+    root: PathBuf,
+    manifest_path: PathBuf,
+    doc_path: PathBuf,
+    manifest: Option<Manifest>,
+    doc: Option<String>,
+    issues: Vec<ValidationIssue>,
+}
+
+impl Inspection {
+    fn report(&self) -> ValidationReport {
+        ValidationReport {
+            root: self.root.clone(),
+            manifest_path: self.manifest_path.clone(),
+            doc_path: self.doc_path.clone(),
+            issues: self.issues.clone(),
+        }
+    }
+}
+
+fn inspect(path: &Path) -> Result<Inspection> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Error::PathNotFound {
+                path: path.to_path_buf(),
+            });
+        }
+        Err(source) => {
+            return Err(Error::Inspect {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+
+    let (root, manifest_path) = if metadata.is_file() {
+        let root = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        (root, path.to_path_buf())
+    } else if metadata.is_dir() {
+        (path.to_path_buf(), path.join(MANIFEST_FILE))
+    } else {
+        return Err(Error::PathNotFound {
+            path: path.to_path_buf(),
+        });
+    };
+
+    let doc_path = root.join(DOC_FILE);
+    let mut issues = Vec::new();
+
+    let manifest = read_manifest(&manifest_path, &mut issues)?;
+    let doc = read_doc(&doc_path, &mut issues)?;
+
+    if let (Some(manifest), Some(doc)) = (&manifest, &doc) {
+        match PowerupDoc::parse(doc) {
+            Ok(parsed) => {
+                check_heading(manifest, parsed.body(), &doc_path, &mut issues);
+                check_frontmatter(manifest, parsed.frontmatter(), &doc_path, &mut issues);
+            }
+            Err(error) => issues.push(
+                ValidationIssue::error(format!("invalid frontmatter: {error}")).at(&doc_path),
+            ),
+        }
+    }
+
+    Ok(Inspection {
+        root,
+        manifest_path,
+        doc_path,
+        manifest,
+        doc,
+        issues,
+    })
+}
+
+fn read_manifest(path: &Path, issues: &mut Vec<ValidationIssue>) -> Result<Option<Manifest>> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            issues.push(
+                ValidationIssue::error(format!(
+                    "`{MANIFEST_FILE}` is required and was not found next to `{DOC_FILE}`"
+                ))
+                .at(path),
+            );
+            return Ok(None);
+        }
+        Err(source) => {
+            return Err(Error::Read {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+
+    match Manifest::from_yaml_str(&text) {
+        Ok(manifest) => {
+            issues.extend(manifest_issues(&manifest, path));
+            Ok(Some(manifest))
+        }
+        Err(error) => {
+            let mut issue = ValidationIssue::error(format!("invalid YAML: {error}")).at(path);
+            if let Some(location) = error.location() {
+                issue = issue.on_line(location.line(), location.column());
+            }
+            issues.push(issue);
+            Ok(None)
+        }
+    }
+}
+
+fn read_doc(path: &Path, issues: &mut Vec<ValidationIssue>) -> Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            issues.push(
+                ValidationIssue::error(format!(
+                    "`{DOC_FILE}` is required; explain what the powerup does, its inputs and an example"
+                ))
+                .at(path),
+            );
+            Ok(None)
+        }
+        Err(source) => Err(Error::Read {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+fn check_frontmatter(
+    manifest: &Manifest,
+    frontmatter: Option<&crate::doc::SkillFrontmatter>,
+    doc_path: &Path,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    let Some(frontmatter) = frontmatter else {
+        return;
+    };
+
+    if frontmatter.name != manifest.name {
+        issues.push(
+            ValidationIssue::error(format!(
+                "frontmatter name `{}` does not match the powerup name `{}`",
+                frontmatter.name, manifest.name
+            ))
+            .at(doc_path),
+        );
+    }
+    if let Err(reason) = validate_name(&frontmatter.name) {
+        issues.push(
+            ValidationIssue::error(format!(
+                "frontmatter name `{}` is invalid: {reason}",
+                frontmatter.name
+            ))
+            .at(doc_path),
+        );
+    }
+    if frontmatter.description.trim().is_empty() {
+        issues
+            .push(ValidationIssue::error("frontmatter description must not be empty").at(doc_path));
+    }
+    if frontmatter.description.chars().count() > 1024 {
+        issues.push(
+            ValidationIssue::error("frontmatter description must be at most 1024 characters")
+                .at(doc_path),
+        );
+    }
+    if let Some(compatibility) = &frontmatter.compatibility
+        && compatibility.chars().count() > 500
+    {
+        issues.push(
+            ValidationIssue::error("frontmatter compatibility must be at most 500 characters")
+                .at(doc_path),
+        );
+    }
+}
+
+fn check_heading(
+    manifest: &Manifest,
+    doc: &str,
+    doc_path: &Path,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    match first_h1(doc) {
+        Some(title) if title == manifest.name => {}
+        Some(title) => issues.push(
+            ValidationIssue::warning(format!(
+                "the H1 heading `{title}` does not match the powerup name `{}`",
+                manifest.name
+            ))
+            .at(doc_path),
+        ),
+        None => issues.push(
+            ValidationIssue::warning(format!(
+                "`{DOC_FILE}` should start with an H1 heading equal to the powerup name `{}`",
+                manifest.name
+            ))
+            .at(doc_path),
+        ),
+    }
+}
+
+fn first_h1(doc: &str) -> Option<String> {
+    doc.lines().find_map(|line| {
+        let line = line.trim_start_matches('\u{feff}').trim_end();
+        let rest = line.strip_prefix("# ")?;
+        let title = rest.trim().trim_end_matches('#').trim();
+        if title.is_empty() {
+            None
+        } else {
+            Some(title.to_owned())
+        }
+    })
+}
+
+/// Structural checks for a parsed manifest.
+pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<ValidationIssue> {
+    let mut issues = Vec::new();
+    let mut error = |message: String| {
+        issues.push(ValidationIssue::error(message).at(manifest_path));
+    };
+
+    if let Err(reason) = validate_name(&manifest.name) {
+        error(format!("name `{}` is invalid: {reason}", manifest.name));
+    }
+    if let Err(error_value) = Version::parse(&manifest.version) {
+        error(format!(
+            "version `{}` is not valid semantic versioning ({}); try `0.1.0`",
+            manifest.version, error_value
+        ));
+    }
+    if manifest.description.trim().is_empty() {
+        error("description is required; describe the powerup in one sentence".to_owned());
+    }
+
+    let mut seen_tags: Vec<&str> = Vec::new();
+    for tag in &manifest.tags {
+        if tag.trim().is_empty() {
+            error("tags must not be empty".to_owned());
+        } else if tag != tag.trim() {
+            error(format!(
+                "tag `{tag}` must not have leading or trailing whitespace"
+            ));
+        } else if tag.chars().any(char::is_whitespace) {
+            error(format!("tag `{tag}` must not contain whitespace"));
+        } else if tag.chars().count() > 32 {
+            error(format!("tag `{tag}` must be at most 32 characters"));
+        }
+        if seen_tags.contains(&tag.as_str()) {
+            error(format!("duplicate tag `{tag}`"));
+        }
+        seen_tags.push(tag.as_str());
+    }
+
+    let mut seen_inputs: Vec<&str> = Vec::new();
+    for input in &manifest.inputs {
+        if let Err(reason) = validate_input_name(&input.name) {
+            error(format!("input name `{}` is invalid: {reason}", input.name));
+        }
+        if seen_inputs.contains(&input.name.as_str()) {
+            error(format!("duplicate input `{}`", input.name));
+        }
+        seen_inputs.push(input.name.as_str());
+
+        if input.required && input.default.is_some() {
+            error(format!(
+                "input `{}` is required but also declares a default; drop `required: true` or the default",
+                input.name
+            ));
+        }
+
+        if let Err(message) = input.default_string() {
+            error(format!(
+                "input `{}` has an invalid default: {message}",
+                input.name
+            ));
+            continue;
+        }
+
+        let mut choices = Vec::new();
+        for choice in &input.choices {
+            match value_to_string(input.kind, choice) {
+                Ok(text) => choices.push(text),
+                Err(message) => {
+                    error(format!(
+                        "input `{}` has an invalid choice: {message}",
+                        input.name
+                    ));
+                }
+            }
+        }
+
+        if let (Some(default), false) = (input.default_string().ok().flatten(), choices.is_empty())
+            && !choices.iter().any(|choice| choice == &default)
+        {
+            error(format!(
+                "input `{}` default `{default}` is not one of its declared choices",
+                input.name
+            ));
+        }
+    }
+
+    match (&manifest.run, manifest.kind) {
+        (Some(_), PowerupKind::Skill) => {
+            error(
+                "kind: skill cannot also define run; remove run or use an executable powerup"
+                    .to_owned(),
+            );
+        }
+        (None, PowerupKind::Executable) => {
+            error(
+                "run.command is required for executable powerups; add run.command or set kind: skill"
+                    .to_owned(),
+            );
+        }
+        _ => {}
+    }
+
+    if let Some(command) = manifest.run_command() {
+        if command.trim().is_empty() {
+            error("run.command must not be empty".to_owned());
+        }
+
+        if let Err(template_error) = split_command(command) {
+            error(format!("run.command {template_error}"));
+        }
+
+        match extract_placeholders(command) {
+            Ok(names) => {
+                let mut reported: Vec<&str> = Vec::new();
+                for name in &names {
+                    if manifest.input(name).is_none() && !reported.contains(&name.as_str()) {
+                        let declared = if manifest.inputs.is_empty() {
+                            "none".to_owned()
+                        } else {
+                            manifest
+                                .inputs
+                                .iter()
+                                .map(|input| input.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        };
+                        error(format!(
+                            "run.command references `{{{{{name}}}}}` but no such input is declared; declared inputs: {declared}"
+                        ));
+                        reported.push(name.as_str());
+                    }
+                }
+            }
+            Err(error_value) => {
+                error(format!("run.command {error_value}"));
+            }
+        }
+    }
+
+    issues
+}
+
+impl From<TemplateError> for Error {
+    fn from(error: TemplateError) -> Self {
+        Self::Template {
+            message: error.to_string(),
+        }
+    }
+}

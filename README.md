@@ -1,71 +1,82 @@
 <p align="center">
-  <img src="assets/logo.jpg" width="420" alt="Tricks logo: a black four-point sparkle inside an orange circle on a white rounded square">
+  <img src="assets/logo.jpg" width="420" alt="Powerup logo: a black four-point sparkle inside an orange circle on a white rounded square">
 </p>
 
-<h1 align="center">Tricks</h1>
+<h1 align="center">Powerup</h1>
 
 <p align="center">
-  <a href="https://github.com/yk445kauod-coder/tricks/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/tricks/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="https://github.com/yk445kauod-coder/tricks/releases/latest"><img src="https://img.shields.io/github/v/release/yk445kauod-coder/tricks?color=F46623&label=release" alt="Latest release"></a>
+  <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/yk445kauod-coder/powerup/releases/latest"><img src="https://img.shields.io/github/v/release/yk445kauod-coder/powerup?color=F46623&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623.svg" alt="License: MIT"></a>
-  <a href="https://github.com/yk445kauod-coder/tricks/releases/latest"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623.svg" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
+  <a href="https://github.com/yk445kauod-coder/powerup/releases/latest"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623.svg" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-stdio-F46623.svg" alt="MCP over stdio"></a>
 </p>
 
-<p align="center"><strong>Small, self-contained units that people and AI agents can inspect, validate and run.</strong></p>
+<p align="center"><strong>Reusable powerups for people and agents: runnable commands and instruction-only skills, in one open format.</strong></p>
 
-Tricks is a Rust workspace and a command line tool for creating reusable **tricks**.
-A trick is two files: `TRICK.md` explains it in plain language, and `trick.yaml`
+Powerup is a Rust workspace and a command line tool for creating reusable **powerups**.
+A powerup is two files: `POWERUP.md` explains it in plain language, and `powerup.yaml`
 describes it in a way machines can validate and execute. One format, two audiences,
 no build step and no server required.
 
+Powerups come in two kinds:
+
+- **Executable** powerups declare a command template and run through `powerup run`.
+- **Skill** powerups carry instructions, references and scripts for an agent. They use
+  the same YAML frontmatter as an Agent Skills `SKILL.md`, so existing skills can be
+  imported and exported without rewrites.
+
 ```sh
-trick run examples/hello-trick --input who=Rust
+powerup run examples/hello-powerup --input who=Rust
 # Hello, Rust!
 ```
 
-## Why Tricks?
+## Why Powerup?
 
-- **Small** — a trick is one command plus declared inputs. There is no plugin runtime.
-- **Honest** — `trick validate` checks the manifest, the documentation and every
+- **Small** — a powerup is one command plus declared inputs. There is no plugin runtime.
+- **Honest** — `powerup validate` checks the manifest, the documentation and every
   placeholder before anything runs.
-- **For agents** — the `trick` MCP tool exposes `list`, `show` and `run` over stdio,
-  so an agent can discover a trick, read its docs and run it with validated inputs.
+- **For agents** — the MCP server exposes a management tool, one tool per powerup,
+  every `POWERUP.md` as a resource, and every powerup as a prompt. An agent can
+  discover, read and run a powerup without guessing its inputs.
+- **Agent Skills compatible** — `POWERUP.md` accepts the same `name`, `description`,
+  `license`, `compatibility`, `metadata` and `allowed-tools` frontmatter as `SKILL.md`.
+  `powerup import skill` and `powerup export skill` move a powerup between the two layouts.
 - **For people** — the CLI is friendly, streams output live and returns the exit code
   you expect.
-- **Rust native** — annotate a function with `#[trick]` and it appears in the Rust
+- **Rust native** — annotate a function with `#[powerup]` and it appears in the Rust
   registry with its name, docs and parameters derived automatically.
 
 ## Install
 
-No Rust toolchain is needed. Tricks ships a prebuilt binary for Linux x86_64,
+No Rust toolchain is needed. Powerup ships a prebuilt binary for Linux x86_64,
 macOS (Intel and Apple silicon), and Windows x86_64.
 
 Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/tricks/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/powerup/main/scripts/install.sh | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/yk445kauod-coder/tricks/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/yk445kauod-coder/powerup/main/scripts/install.ps1 | iex
 ```
 
 The installer downloads the matching archive, verifies its SHA-256 checksum and
-installs `trick` for the current user. It needs `curl` or `wget` on Linux/macOS;
+installs `powerup` for the current user. It needs `curl` or `wget` on Linux/macOS;
 Windows uses the built-in PowerShell downloader.
 
 Pin a release or choose another directory:
 
 ```sh
-TRICK_VERSION=v0.1.1 TRICK_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.2.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
-[releases page](https://github.com/yk445kauod-coder/tricks/releases) and put the
-single `trick` binary anywhere on your `PATH`. The Linux build is statically
+[releases page](https://github.com/yk445kauod-coder/powerup/releases) and put the
+single `powerup` binary anywhere on your `PATH`. The Linux build is statically
 linked; the macOS and Windows builds use only the operating system runtime.
 
 ### Build from source
@@ -73,67 +84,78 @@ linked; the macOS and Windows builds use only the operating system runtime.
 Contributors need Rust **1.88+** (edition 2024):
 
 ```sh
-cargo install --path crates/trick-cli
+cargo install --path crates/powerup-cli
 ```
 
 Or build a local binary without installing:
 
 ```sh
 cargo build --release
-./target/release/trick --help
+./target/release/powerup --help
 ```
 
 ## Quick start
 
 ```sh
-# 1. create a trick in ./hello-trick
-trick new hello-trick
+# 1. create a powerup in ./hello-powerup
+powerup new hello-powerup
 
 # 2. validate it
-cd hello-trick
-trick validate .
+cd hello-powerup
+powerup validate .
 
 # 3. run it
-trick run .
+powerup run .
 
 # 4. make it available from every project
-trick install .
-trick run hello-trick
+powerup install .
+powerup run hello-powerup
 ```
 
-Try the checked-in example from the repository root:
+Try the checked-in examples from the repository root:
 
 ```sh
-trick validate examples/hello-trick
-trick run examples/hello-trick
-trick run examples/hello-trick --input who=agent
+powerup validate examples/hello-powerup
+powerup run examples/hello-powerup
+powerup run examples/hello-powerup --input who=agent
+powerup show examples/code-review
 ```
 
-## How a trick works
+Import an existing Agent Skills directory, or export a powerup as one:
+
+```sh
+powerup import skill ./path/to/skill --output ./code-review
+powerup export skill code-review --output ./code-review-skill
+```
+
+## How a powerup works
 
 ```text
-hello-trick/
-├── TRICK.md     # human + agent documentation, H1 = trick name
-└── trick.yaml   # machine-readable manifest
+hello-powerup/
+├── POWERUP.md     # human + agent documentation, H1 = powerup name
+└── powerup.yaml   # machine-readable manifest
 ```
 
-`trick list` reads `./tricks` in the current project and `~/.trick/tricks` for
-installed tricks. `trick new` creates `./<name>`; a freshly created trick can be run
+An executable powerup also has a `run.command`. A skill powerup sets `kind: skill`
+and may keep `scripts/`, `references/` and `assets/` next to the two required files.
+
+`powerup list` reads `./powerups` in the current project and `~/.powerup/powerups` for
+installed powerups. `powerup new` creates `./<name>`; a freshly created powerup can be run
 by name too.
 
-Trick resolution order for `show` and `run`:
+Powerup resolution order for `show` and `run`:
 
 1. a path, when the argument looks like a path (`./demo`, `/tmp/demo`, `..\demo`)
-2. `./tricks/<name>` (the project copy wins)
-3. `~/.trick/tricks/<name>` (the installed copy)
-4. `./<name>` (the folder `trick new` just created)
+2. `./powerups/<name>` (the project copy wins)
+3. `~/.powerup/powerups/<name>` (the installed copy)
+4. `./<name>` (the folder `powerup new` just created)
 
-## Trick format
+## Powerup format
 
-### `trick.yaml`
+### `powerup.yaml`
 
 ```yaml
-name: hello-trick
+name: hello-powerup
 version: 0.1.0
 description: Says hello to someone
 author: ""
@@ -158,7 +180,8 @@ run:
 | `author` | no | free text; may be empty |
 | `tags` | no | unique, no whitespace, max 32 chars each |
 | `inputs` | no | list of input declarations |
-| `run.command` | yes | command template, non-empty |
+| `kind` | no | `executable` (default) or `skill` |
+| `run.command` | for executable | command template, non-empty; forbidden when `kind: skill` |
 
 Unknown fields are rejected so a typo is an error instead of a silent surprise.
 
@@ -171,14 +194,14 @@ Unknown fields are rejected so a typo is an error instead of a silent surprise.
 | `required` | no | defaults to `false`; required inputs cannot have a default |
 | `default` | no | must match `type` and be a member of `choices` when choices exist |
 | `choices` | no | allowed values; useful for constrained inputs |
-| `description` | no | shown by `trick show` and the MCP `show` action |
+| `description` | no | shown by `powerup show` and the MCP `show` action |
 
 Optional inputs without a default are passed as an empty string.
 
 ### Command templates
 
 Use `{{name}}` or `{{ name }}` inside `run.command`. Placeholders must refer to a
-declared input; `trick validate` reports unknown or unterminated placeholders.
+declared input; `powerup validate` reports unknown or unterminated placeholders.
 
 Commands are executed **directly**, without a shell:
 
@@ -188,41 +211,74 @@ Commands are executed **directly**, without a shell:
 - pipes, redirects and globs need an explicit shell, for example
   `sh -c "echo {{who}} | tr a-z A-Z"` (Unix) or `cmd /C echo {{who}}` (Windows).
 
-On Windows, if an executable is not found, Tricks retries through `cmd /C` so
+On Windows, if an executable is not found, Powerup retries through `cmd /C` so
 built-ins such as `echo` still work.
 
-The trick process receives:
+The powerup process receives:
 
 | Variable | Value |
 | --- | --- |
-| `TRICK_NAME` | manifest name |
-| `TRICK_VERSION` | manifest version |
-| `TRICK_DIR` | trick directory |
-| `TRICK_MANIFEST` | path to `trick.yaml` |
-| `TRICK_INPUT_<NAME>` | each resolved input, uppercased with `-` → `_` |
+| `POWERUP_NAME` | manifest name |
+| `POWERUP_VERSION` | manifest version |
+| `POWERUP_DIR` | powerup directory |
+| `POWERUP_MANIFEST` | path to `powerup.yaml` |
+| `POWERUP_INPUT_<NAME>` | each resolved input, uppercased with `-` → `_` |
 
-`trick run` streams stdout and stderr directly and exits with the command's exit code.
+`powerup run` streams stdout and stderr directly and exits with the command's exit code.
 A command killed by a signal is reported and exits with code 1.
 
-### `TRICK.md`
+### `POWERUP.md`
 
-`TRICK.md` is required. Start it with an H1 equal to the trick name, then explain
-what the trick does, its inputs and an example. `trick show` prints the file
-verbatim; MCP `show` returns it in the JSON payload.
+`POWERUP.md` is required. It may start with Agent Skills compatible frontmatter:
 
-A mismatched or missing H1 is a **warning** so existing tricks keep working;
-missing files and invalid YAML are **errors**.
+```markdown
+---
+name: code-review
+description: Review a diff and report concrete, actionable defects.
+license: MIT
+allowed-tools: Read Bash(git:*)
+metadata:
+  version: "0.1.0"
+  tags: coding, review
+---
+# code-review
+
+Read the diff, then report blocking and non-blocking findings.
+```
+
+Frontmatter is optional for older powerups. When present, `name` must match
+`powerup.yaml`, and `description` must be non-empty. After the frontmatter, start the
+body with an H1 equal to the powerup name, then explain what the powerup does, its
+inputs, its workflow and an output contract.
+
+`powerup show` prints the file verbatim; MCP resources and prompts return it to agents.
+A mismatched or missing H1 is a **warning** so existing powerups keep working; missing
+files, invalid YAML and invalid frontmatter are **errors**.
+
+Skill powerups also keep supporting material in predictable folders:
+
+```text
+code-review/
+├── POWERUP.md
+├── powerup.yaml
+├── scripts/          # runnable helpers the agent may call
+├── references/       # checklists and reference material
+└── assets/           # templates and other files
+```
 
 ### Validation
 
-`trick validate [path]` (default `.`) checks:
+`powerup validate [path]` (default `.`) checks:
 
-- `trick.yaml` exists, is valid YAML and has no unknown fields,
+- `powerup.yaml` exists, is valid YAML and has no unknown fields,
 - name, version, description and tags follow the rules,
 - input names are unique and defaults/choices match their types,
 - required inputs do not declare defaults,
-- `run.command` is non-empty, tokenizes correctly and uses only declared inputs,
-- `TRICK.md` exists and has a matching H1 heading.
+- `run.command` is present for executable powerups, non-empty, tokenizes correctly and
+  uses only declared inputs; skill powerups must not define it,
+- `POWERUP.md` exists and has a matching H1 heading,
+- optional frontmatter is valid, matches the manifest name and has a non-empty
+  description no longer than 1024 characters.
 
 Errors exit with code 1. Warnings are printed but exit with code 0.
 
@@ -233,70 +289,111 @@ The `NO_COLOR` environment variable also disables ANSI colors.
 
 | Command | What it does |
 | --- | --- |
-| `trick new <name>` | create `./<name>/TRICK.md` and `./<name>/trick.yaml` |
-| `trick list` | list local and installed tricks with health warnings |
-| `trick show <name>` | show metadata, inputs, command and `TRICK.md` |
-| `trick validate [path]` | validate a trick directory or `trick.yaml` |
-| `trick run <name> [--input key=value]` | run a trick and propagate its exit code |
-| `trick install <path> [--force]` | copy a validated trick into `~/.trick/tricks` |
-| `trick doctor` | check environment, folders and settings |
-| `trick mcp` | run the MCP server over stdio |
+| `powerup new <name>` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
+| `powerup list` | list local and installed powerups with health warnings |
+| `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
+| `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
+| `powerup run <name> [--input key=value]` | run a powerup and propagate its exit code |
+| `powerup install <path> [--force]` | copy a validated powerup into `~/.powerup/powerups` |
+| `powerup import skill <path> [--output <dir>] [--force]` | import `SKILL.md` as a skill powerup |
+| `powerup export skill <name> [--output <dir>] [--force]` | export a powerup as a `SKILL.md` directory |
+| `powerup doctor` | check environment, folders and settings |
+| `powerup mcp` | run the MCP server over stdio |
 
-### `trick new`
+### `powerup new`
 
-Creates a complete, valid trick with a greeting command, a README-style
-`TRICK.md` and no placeholders or TODOs. Refuses to overwrite an existing folder.
+Creates a complete, valid powerup with a greeting command, a README-style
+`POWERUP.md` and no placeholders or TODOs. Refuses to overwrite an existing folder.
 
-### `trick list`
+### `powerup list`
 
-Prints `NAME`, `VERSION`, `SOURCE` (`local` or `installed`) and `DESCRIPTION`.
-Invalid tricks are reported as warnings on stderr and do not hide valid ones.
+Prints `NAME`, `VERSION`, `SOURCE` (`local` or `installed`), `KIND` (`executable` or
+`skill`) and `DESCRIPTION`.
+Invalid powerups are reported as warnings on stderr and do not hide valid ones.
 
-### `trick show`
+### `powerup show`
 
 Accepts a name or a path. Shows the source, author, tags, inputs (with defaults and
 choices), the command and the full documentation.
 
-### `trick validate`
+### `powerup validate`
 
 ```sh
-trick validate
-trick validate examples/hello-trick
-trick validate examples/hello-trick/trick.yaml
+powerup validate
+powerup validate examples/hello-powerup
+powerup validate examples/hello-powerup/powerup.yaml
 ```
 
-### `trick run`
+### `powerup run`
 
 ```sh
-trick run hello-trick
-trick run hello-trick --input who=Rust
-trick run hello-trick -i who=Rust -i loud=true
+powerup run hello-powerup
+powerup run hello-powerup --input who=Rust
+powerup run hello-powerup -i who=Rust -i loud=true
 ```
 
 `--input` is repeatable. Values may contain `=`; a duplicate key is an error.
 Unknown or missing inputs produce a clear error before the command starts.
 
-### `trick install`
+### `powerup install`
 
-Validates the source, copies it to `~/.trick/tricks/<name>`, and refuses to replace
+Validates the source, copies it to `~/.powerup/powerups/<name>`, and refuses to replace
 an existing install unless `--force` is passed. The copy is staged and renamed, so a
-failed install does not leave a half-written trick behind.
+failed install does not leave a half-written powerup behind.
 
-### `trick doctor`
+### `powerup import skill`
+
+Accepts a `SKILL.md` file or a directory containing one. The original Markdown, including
+frontmatter, becomes `POWERUP.md`; `scripts/`, `references/` and `assets/` are copied.
+Powerup generates `powerup.yaml` with `kind: skill`, reads `metadata.version`,
+`metadata.author` and `metadata.tags`, then validates the result.
+
+```sh
+powerup import skill ./incoming/code-review
+powerup import skill ./SKILL.md --output ./code-review --force
+```
+
+### `powerup export skill`
+
+Copies `POWERUP.md` to `SKILL.md`, preserves existing frontmatter, and generates
+frontmatter from `powerup.yaml` when an older powerup has none. Supporting `scripts/`,
+`references/` and `assets/` directories travel with it.
+
+```sh
+powerup export skill code-review
+powerup export skill hello-powerup --output ./hello-skill
+```
+
+### `powerup doctor`
 
 Checks the OS, architecture, home directory, current directory, `PATH`, shell,
 storage base, install folder, local folder, catalog health, duplicate/shadowed names,
-`TRICKS_HOME`, `NO_COLOR`, `RUST_LOG` and the MCP transport. Failures exit with 1;
+`POWERUP_HOME`, `NO_COLOR`, `RUST_LOG` and the MCP transport. Failures exit with 1;
 warnings do not.
 
 ## MCP server
 
-`trick mcp` speaks **JSON-RPC 2.0 over stdio**, one JSON message per line. It exposes
-one tool named `trick` with three actions:
+`powerup mcp` speaks **JSON-RPC 2.0 over stdio**, one JSON message per line.
+
+It exposes four concrete surfaces:
+
+| Surface | What it provides |
+| --- | --- |
+| `tools/list` | `powerup` management tool plus one tool per powerup |
+| `tools/call` | management actions `list`, `show`, `run`, or a direct per-powerup call |
+| `resources/list`, `resources/read` | every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
+| `prompts/list`, `prompts/get` | every powerup as a prompt, with an optional `task` argument |
+
+Per-powerup tool schemas are generated from `powerup.yaml`: input names, types, defaults,
+choices and `required` all become JSON Schema. A skill powerup's tool returns its
+instructions instead of executing a command; the same instructions are available as a
+prompt and a resource.
+
+The management tool still accepts the original shape:
 
 | Action | Arguments | Result |
 | --- | --- | --- |
-| `list` | none | `tricks` array and `problems` array |
+| `list` | none | `powerups` array and `problems` array |
 | `show` | `name` | manifest fields, inputs, command, docs, paths and scope |
 | `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success |
 
@@ -305,22 +402,28 @@ Example MCP client configuration:
 ```json
 {
   "mcpServers": {
-    "tricks": {
-      "command": "trick",
+    "powerup": {
+      "command": "powerup",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-Example request:
+Example management request:
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"trick","arguments":{"action":"run","name":"hello-trick","inputs":{"who":"Rust"}}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"run","name":"hello-powerup","inputs":{"who":"Rust"}}}}
+```
+
+Example direct request for the same powerup:
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"hello-powerup","arguments":{"who":"Rust"}}}
 ```
 
 The result is a normal MCP tool result whose text is pretty-printed JSON. Execution
-failures (missing trick, invalid input, non-zero exit) set `isError: true` and keep
+failures (missing powerup, invalid input, non-zero exit) set `isError: true` and keep
 the structured details in the text payload.
 
 stdout carries protocol messages only; logs go to stderr. Use `-v` or `RUST_LOG` for
@@ -332,22 +435,22 @@ Add the core and macro crates to your project:
 
 ```toml
 [dependencies]
-trick-core = { path = "../tricks/crates/trick-core" }
-trick-macros = { path = "../tricks/crates/trick-macros" }
+powerup-core = { path = "../powerup/crates/powerup-core" }
+powerup-macros = { path = "../powerup/crates/powerup-macros" }
 serde_json = "1"
 ```
 
 ```rust
-use trick_macros::trick;
+use powerup_macros::powerup;
 
 /// Adds two numbers.
-#[trick]
+#[powerup]
 fn add(a: i64, b: i64) -> i64 {
     a + b
 }
 
 /// Greets someone.
-#[trick]
+#[powerup]
 async fn greet(name: String) -> Result<String, String> {
     if name.is_empty() {
         return Err("name is empty".to_owned());
@@ -356,13 +459,13 @@ async fn greet(name: String) -> Result<String, String> {
 }
 ```
 
-The function name becomes the trick name in kebab-case (`search_docs` →
+The function name becomes the powerup name in kebab-case (`search_docs` →
 `search-docs`), and the doc comment becomes the description. The function is kept,
 so you can still call it normally.
 
 ```rust
 use serde_json::json;
-use trick_core::registry;
+use powerup_core::registry;
 
 let args = json!({ "a": 2, "b": 3 });
 let args = args.as_object().cloned().unwrap_or_default();
@@ -374,27 +477,29 @@ assert_eq!(value, json!(5));
 - Return values must implement `Serialize`; `Result<T, E>` is supported when
   `E: Display`.
 - Sync and async functions are supported.
-- Override metadata with `#[trick(name = "my-trick", description = "...")]`.
+- Override metadata with `#[powerup(name = "my-powerup", description = "...")]`.
 - The macro rejects generic functions, `self` receivers, patterns, references and
   `impl Trait` parameters with a clear compile error.
 
-See `crates/trick-macros/tests/registry.rs` for a working example of every supported
+See `crates/powerup-macros/tests/registry.rs` for a working example of every supported
 return and argument shape.
 
 ## Project layout
 
 ```text
-tricks/
+powerup/
 ├── Cargo.toml
 ├── crates/
-│   ├── trick-core/      # parse, validate, store, template, execute, registry
-│   ├── trick-cli/       # the `trick` binary
-│   ├── trick-macros/    # the #[trick] attribute macro
-│   └── trick-mcp/       # stdio MCP server with the `trick` tool
+│   ├── powerup-core/      # parse, validate, store, template, execute, registry
+│   ├── powerup-cli/       # the `powerup` binary
+│   ├── powerup-macros/    # the #[powerup] attribute macro
+│   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts
 ├── examples/
-│   └── hello-trick/
-│       ├── TRICK.md
-│       └── trick.yaml
+│   ├── hello-powerup/      # executable
+│   ├── code-review/        # skill with scripts and references
+│   ├── writing-review/     # skill
+│   ├── design-review/      # skill
+│   └── video-shotlist/     # skill
 ├── assets/
 │   ├── logo.svg
 │   └── logo.jpg
@@ -418,10 +523,10 @@ The workspace has no `unsafe` code and denies `unwrap`, `expect`, `panic`, `todo
 
 ## Identity
 
-The Tricks mark is a black four-point sparkle centered inside an irregular orange
+The Powerup mark is a black four-point sparkle centered inside an irregular orange
 circle on a white rounded square, presented on a soft lavender field. The accent is
 **`#F46623`**, used for the logo, terminal headings and the `✦` that starts friendly
-output. The voice is playful but technical: say what the trick does, then show the
+output. The voice is playful but technical: say what the powerup does, then show the
 command.
 
 ## Contributing

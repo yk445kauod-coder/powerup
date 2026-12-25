@@ -1,0 +1,9 @@
+name: video-shotlist
+version: 0.1.0
+description: Turn a script or idea into a practical shot list.
+author: ""
+tags:
+  - video
+  - editing
+  - production
+kind: skill

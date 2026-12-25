@@ -1,0 +1,565 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use tempfile::TempDir;
+
+struct Sandbox {
+    root: TempDir,
+}
+
+impl Sandbox {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        Self { root }
+    }
+
+    fn project(&self) -> &Path {
+        self.root.path()
+    }
+
+    fn home(&self) -> PathBuf {
+        self.root.path().join("home")
+    }
+
+    fn cmd(&self) -> Command {
+        let mut command = Command::cargo_bin("powerup").unwrap();
+        command
+            .current_dir(self.project())
+            .env("POWERUP_HOME", self.home())
+            .env("NO_COLOR", "1");
+        command
+    }
+}
+
+fn write_local(sandbox: &Sandbox, name: &str, command: &str, inputs: &str) -> PathBuf {
+    let root = sandbox.project().join("powerups").join(name);
+    fs::create_dir_all(&root).unwrap();
+    let yaml = format!(
+        "name: {name}\nversion: 0.1.0\ndescription: Says hello\nauthor: ''\ntags: []\ninputs:\n{inputs}\nrun:\n  command: {}\n",
+        yaml_quote(command)
+    );
+    fs::write(root.join("powerup.yaml"), yaml).unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        format!("# {name}\n\nSays hello to someone.\n"),
+    )
+    .unwrap();
+    root
+}
+
+fn yaml_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+const WHO_INPUT: &str =
+    "  - name: who\n    type: string\n    required: false\n    default: world\n";
+const REQUIRED_WHO: &str = "  - name: who\n    type: string\n    required: true\n";
+const NO_INPUTS: &str = "  []\n";
+
+#[test]
+fn new_creates_a_valid_runnable_powerup() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["new", "hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("created hello-powerup"));
+
+    let root = sandbox.project().join("hello-powerup");
+    assert!(root.join("powerup.yaml").is_file());
+    assert!(root.join("POWERUP.md").is_file());
+    let yaml = fs::read_to_string(root.join("powerup.yaml")).unwrap();
+    assert!(yaml.contains("name: hello-powerup"));
+    let doc = fs::read_to_string(root.join("POWERUP.md")).unwrap();
+    assert!(doc.starts_with("---\nname: hello-powerup\n"));
+    assert!(doc.contains("# hello-powerup\n"));
+
+    sandbox
+        .cmd()
+        .args(["validate", "hello-powerup"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello from hello-powerup!"));
+}
+
+#[test]
+fn new_refuses_to_overwrite_an_existing_directory() {
+    let sandbox = Sandbox::new();
+    fs::create_dir(sandbox.project().join("hello-powerup")).unwrap();
+
+    sandbox
+        .cmd()
+        .args(["new", "hello-powerup"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("already exists"));
+}
+
+#[test]
+fn new_rejects_invalid_names() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["new", "BadName"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("invalid powerup name"));
+    assert!(!sandbox.project().join("BadName").exists());
+}
+
+#[test]
+fn list_is_friendly_when_empty() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No powerups found"));
+}
+
+#[test]
+fn list_shows_local_and_installed_powerups() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "alpha", "echo alpha", NO_INPUTS);
+    write_local(&sandbox, "beta", "echo beta", NO_INPUTS);
+
+    sandbox
+        .cmd()
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("alpha"))
+        .stdout(predicate::str::contains("beta"))
+        .stdout(predicate::str::contains("local"))
+        .stdout(predicate::str::contains("2 powerups"));
+}
+
+#[test]
+fn list_reports_broken_powerups_without_failing() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "good", "echo good", NO_INPUTS);
+    let broken = sandbox.project().join("powerups").join("broken");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("powerup.yaml"), "name: [bad\n").unwrap();
+    fs::write(broken.join("POWERUP.md"), "# broken\n").unwrap();
+
+    sandbox
+        .cmd()
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("good"))
+        .stderr(predicate::str::contains("warning:"))
+        .stderr(predicate::str::contains("broken"));
+}
+
+#[test]
+fn show_prints_metadata_inputs_and_documentation() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    sandbox
+        .cmd()
+        .args(["show", "hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello-powerup"))
+        .stdout(predicate::str::contains("Source"))
+        .stdout(predicate::str::contains("default: world"))
+        .stdout(predicate::str::contains("echo Hello, {{who}}!"))
+        .stdout(predicate::str::contains("POWERUP.md"))
+        .stdout(predicate::str::contains("# hello-powerup"));
+}
+
+#[test]
+fn show_reports_unknown_powerups() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args(["show", "missing-powerup"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("was not found"))
+        .stderr(predicate::str::contains("powerups"));
+}
+
+#[test]
+fn validate_reports_a_missing_path() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args(["validate", "nope"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("path does not exist"));
+}
+
+#[test]
+fn validate_accepts_warnings() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("powerups").join("hello-powerup");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: hello-powerup\nversion: 0.1.0\ndescription: hi\nrun:\n  command: 'echo hi'\n",
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), "No heading here.\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["validate", "powerups/hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"))
+        .stdout(predicate::str::contains("warning"));
+}
+
+#[test]
+fn validate_fails_on_errors_with_clear_messages() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("broken");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: Bad\nversion: nope\ndescription: ''\nrun:\n  command: ''\n",
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args(["validate", "broken"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("is invalid"))
+        .stdout(predicate::str::contains("name `Bad` is invalid"))
+        .stdout(predicate::str::contains("semantic versioning"))
+        .stdout(predicate::str::contains("POWERUP.md"));
+}
+
+#[test]
+fn run_uses_defaults_and_inputs() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, world!"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "--input", "who=Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, Rust!"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "-i", "who=a=b"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, a=b!"));
+}
+
+#[test]
+fn run_reports_missing_required_inputs() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo {{who}}", REQUIRED_WHO);
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("missing required input `who`"));
+}
+
+#[test]
+fn run_rejects_unknown_and_duplicate_inputs() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo {{who}}", WHO_INPUT);
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "-i", "typo=x"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unknown input `typo`"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "-i", "who=a", "-i", "who=b"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("more than once"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "-i", "who"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("KEY=VALUE"));
+}
+
+#[cfg(unix)]
+#[test]
+fn run_propagates_the_exit_code() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "exit-powerup", "sh -c \"exit 7\"", NO_INPUTS);
+
+    sandbox.cmd().args(["run", "exit-powerup"]).assert().code(7);
+}
+
+#[cfg(unix)]
+#[test]
+fn run_reports_a_missing_executable() {
+    let sandbox = Sandbox::new();
+    write_local(
+        &sandbox,
+        "missing-bin",
+        "powerup-cli-no-such-binary-xyz",
+        NO_INPUTS,
+    );
+
+    sandbox
+        .cmd()
+        .args(["run", "missing-bin"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("could not start command"));
+}
+
+#[test]
+fn install_copies_a_powerup_and_requires_force_to_replace() {
+    let sandbox = Sandbox::new();
+    let source = write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    sandbox
+        .cmd()
+        .args(["install", source.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("installed"))
+        .stdout(predicate::str::contains("hello-powerup"));
+
+    let installed = sandbox.home().join("powerups").join("hello-powerup");
+    assert!(installed.join("powerup.yaml").is_file());
+    assert!(installed.join("POWERUP.md").is_file());
+
+    sandbox
+        .cmd()
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("installed"));
+
+    sandbox
+        .cmd()
+        .args(["install", source.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("--force"));
+
+    sandbox
+        .cmd()
+        .args(["install", source.to_str().unwrap(), "--force"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("replaced"));
+}
+
+#[test]
+fn install_validates_the_source() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("broken");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("powerup.yaml"), "name: [bad\n").unwrap();
+    fs::write(root.join("POWERUP.md"), "# broken\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["install", "broken"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("invalid"));
+}
+
+#[test]
+fn doctor_checks_environment_storage_and_settings() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .arg("doctor")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("powerup doctor"))
+        .stdout(predicate::str::contains("Environment"))
+        .stdout(predicate::str::contains("Storage"))
+        .stdout(predicate::str::contains("Settings"))
+        .stdout(predicate::str::contains("POWERUP_HOME"))
+        .stdout(predicate::str::contains("MCP transport"));
+}
+
+#[test]
+fn doctor_fails_when_the_storage_base_is_a_file() {
+    let sandbox = Sandbox::new();
+    fs::write(sandbox.home(), "not a directory").unwrap();
+
+    sandbox
+        .cmd()
+        .arg("doctor")
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("failure"));
+}
+
+#[test]
+fn help_lists_every_command() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("new"))
+        .stdout(predicate::str::contains("list"))
+        .stdout(predicate::str::contains("show"))
+        .stdout(predicate::str::contains("validate"))
+        .stdout(predicate::str::contains("run"))
+        .stdout(predicate::str::contains("install"))
+        .stdout(predicate::str::contains("doctor"))
+        .stdout(predicate::str::contains("mcp"));
+}
+
+#[test]
+fn version_is_reported() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .arg("--version")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn checked_in_example_validates_and_runs() {
+    let sandbox = Sandbox::new();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("examples")
+        .join("hello-powerup");
+
+    sandbox
+        .cmd()
+        .args(["validate", example.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"));
+
+    sandbox
+        .cmd()
+        .args(["run", example.to_str().unwrap(), "--input", "who=Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, Rust!"));
+}
+
+fn write_skill(sandbox: &Sandbox) -> PathBuf {
+    let root = sandbox.project().join("incoming-skill");
+    fs::create_dir_all(root.join("scripts")).unwrap();
+    fs::write(
+        root.join("SKILL.md"),
+        "---\nname: code-review\ndescription: Review a diff and cite concrete defects\nmetadata:\n  version: \"1.0.0\"\n---\n# code-review\n\nRead the diff.\n",
+    )
+    .unwrap();
+    fs::write(root.join("scripts").join("check.sh"), "echo ok\n").unwrap();
+    root
+}
+
+#[test]
+fn import_skill_creates_a_skill_powerup() {
+    let sandbox = Sandbox::new();
+    let source = write_skill(&sandbox);
+
+    sandbox
+        .cmd()
+        .args(["import", "skill", source.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("imported code-review"));
+
+    let root = sandbox.project().join("code-review");
+    assert!(root.join("powerup.yaml").is_file());
+    assert!(root.join("POWERUP.md").is_file());
+    assert!(root.join("scripts/check.sh").is_file());
+    let yaml = fs::read_to_string(root.join("powerup.yaml")).unwrap();
+    assert!(yaml.contains("kind: skill"));
+    assert!(!yaml.contains("run:"));
+
+    sandbox
+        .cmd()
+        .args(["show", "code-review"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Kind         skill"))
+        .stdout(predicate::str::contains("instruction-only"));
+}
+
+#[test]
+fn import_skill_reports_missing_frontmatter() {
+    let sandbox = Sandbox::new();
+    let source = sandbox.project().join("plain.md");
+    fs::write(&source, "# no metadata\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["import", "skill", source.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("YAML frontmatter"));
+}
+
+#[test]
+fn export_skill_writes_a_skill_directory() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo hi", "  []\n");
+    let output = sandbox.project().join("exported-skill");
+
+    sandbox
+        .cmd()
+        .args([
+            "export",
+            "skill",
+            "hello-powerup",
+            "--output",
+            output.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("exported hello-powerup"));
+
+    let skill = fs::read_to_string(output.join("SKILL.md")).unwrap();
+    assert!(skill.starts_with("---\nname: hello-powerup\n"));
+    assert!(skill.contains("description: Says hello"));
+    assert!(skill.contains("# hello-powerup"));
+}

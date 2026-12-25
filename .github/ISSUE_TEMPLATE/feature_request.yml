@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a change to Tricks.
+description: Propose a change to Powerup.
 title: "feat: "
 labels: ["enhancement"]
 body:
@@ -31,6 +31,6 @@ body:
     attributes:
       label: Compatibility
       options:
-        - label: This changes the trick.yaml format or CLI contract
+        - label: This changes the powerup.yaml format or CLI contract
         - label: This changes the MCP tool schema
         - label: I am willing to open a pull request

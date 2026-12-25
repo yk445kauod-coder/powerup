@@ -19,7 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  REPO: yk445kauod-coder/tricks
+  REPO: yk445kauod-coder/powerup
 
 jobs:
   linux-x86_64:
@@ -41,16 +41,16 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y musl-tools
-          cargo build --locked --release -p trick-cli --target x86_64-unknown-linux-musl
-          name="trick-${TAG}-x86_64-unknown-linux-musl"
+          cargo build --locked --release -p powerup-cli --target x86_64-unknown-linux-musl
+          name="powerup-${TAG}-x86_64-unknown-linux-musl"
           mkdir -p dist/package
-          cp target/x86_64-unknown-linux-musl/release/trick dist/package/trick
+          cp target/x86_64-unknown-linux-musl/release/powerup dist/package/powerup
           cp README.md LICENSE dist/package/
-          tar -czf "dist/${name}.tar.gz" -C dist/package trick README.md LICENSE
+          tar -czf "dist/${name}.tar.gz" -C dist/package powerup README.md LICENSE
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
       - uses: actions/upload-artifact@v4
         with:
-          name: trick-linux-x86_64
+          name: powerup-linux-x86_64
           path: |
             dist/*.tar.gz
             dist/*.sha256
@@ -72,17 +72,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo build --locked --release -p trick-cli
-          $name = "trick-$env:TAG-x86_64-pc-windows-msvc"
+          cargo build --locked --release -p powerup-cli
+          $name = "powerup-$env:TAG-x86_64-pc-windows-msvc"
           New-Item -ItemType Directory -Force -Path dist/package | Out-Null
-          Copy-Item target/release/trick.exe dist/package/trick.exe
+          Copy-Item target/release/powerup.exe dist/package/powerup.exe
           Copy-Item README.md, LICENSE dist/package
           Compress-Archive -Path dist/package/* -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Set-Content -Encoding ascii "dist/$name.zip.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: trick-windows-x86_64
+          name: powerup-windows-x86_64
           path: |
             dist/*.zip
             dist/*.sha256
@@ -104,19 +104,19 @@ jobs:
         run: |
           set -euo pipefail
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
-          cargo build --locked --release -p trick-cli --target x86_64-apple-darwin
-          cargo build --locked --release -p trick-cli --target aarch64-apple-darwin
-          name="trick-${TAG}-universal-apple-darwin"
+          cargo build --locked --release -p powerup-cli --target x86_64-apple-darwin
+          cargo build --locked --release -p powerup-cli --target aarch64-apple-darwin
+          name="powerup-${TAG}-universal-apple-darwin"
           mkdir -p dist/package
-          lipo -create -output dist/package/trick \
-            target/x86_64-apple-darwin/release/trick \
-            target/aarch64-apple-darwin/release/trick
+          lipo -create -output dist/package/powerup \
+            target/x86_64-apple-darwin/release/powerup \
+            target/aarch64-apple-darwin/release/powerup
           cp README.md LICENSE dist/package/
-          tar -czf "dist/${name}.tar.gz" -C dist/package trick README.md LICENSE
+          tar -czf "dist/${name}.tar.gz" -C dist/package powerup README.md LICENSE
           (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
       - uses: actions/upload-artifact@v4
         with:
-          name: trick-macos-universal
+          name: powerup-macos-universal
           path: |
             dist/*.tar.gz
             dist/*.sha256
@@ -133,7 +133,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: trick-*
+          pattern: powerup-*
           path: dist
           merge-multiple: true
       - name: Attach binaries
@@ -144,7 +144,7 @@ jobs:
             echo "Release $TAG already exists; replacing matching assets."
           else
             gh release create "$TAG" --repo "$REPO" \
-              --title "Tricks ${TAG#v}" \
+              --title "Powerup ${TAG#v}" \
               --latest \
               --notes "Prebuilt binaries for Linux x86_64, macOS (universal), and Windows x86_64. Install with scripts/install.sh or scripts/install.ps1."
           fi

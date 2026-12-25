@@ -1,19 +1,19 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/trick-core",
-    "crates/trick-cli",
-    "crates/trick-macros",
-    "crates/trick-mcp",
+    "crates/powerup-core",
+    "crates/powerup-cli",
+    "crates/powerup-macros",
+    "crates/powerup-mcp",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
-authors = ["Tricks contributors"]
-repository = "https://github.com/yk445kauod-coder/tricks"
+authors = ["Powerup contributors"]
+repository = "https://github.com/yk445kauod-coder/powerup"
 
 [workspace.dependencies]
 anyhow = "1.0"
@@ -36,8 +36,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 # Shared crate paths
-trick-core = { path = "crates/trick-core" }
-trick-mcp = { path = "crates/trick-mcp" }
+powerup-core = { path = "crates/powerup-core" }
+powerup-mcp = { path = "crates/powerup-mcp" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

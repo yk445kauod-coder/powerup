@@ -1,19 +1,19 @@
-# Install a prebuilt Tricks binary. No Rust toolchain is required.
+# Install a prebuilt Powerup binary. No Rust toolchain is required.
 [CmdletBinding()]
 param(
-    [string]$Version = $env:TRICK_VERSION,
-    [string]$InstallDir = $env:TRICK_INSTALL_DIR
+    [string]$Version = $env:POWERUP_VERSION,
+    [string]$InstallDir = $env:POWERUP_INSTALL_DIR
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = if ($env:TRICK_REPO) { $env:TRICK_REPO } else { 'yk445kauod-coder/tricks' }
+$repo = if ($env:POWERUP_REPO) { $env:POWERUP_REPO } else { 'yk445kauod-coder/powerup' }
 
 if (-not $Version) {
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -UseBasicParsing
     $Version = $release.tag_name
 }
 if (-not $Version) {
-    throw 'Could not find the latest release; set TRICK_VERSION=v0.1.1.'
+    throw 'Could not find the latest release; set POWERUP_VERSION=v0.2.0.'
 }
 if (-not $Version.StartsWith('v')) {
     $Version = "v$Version"
@@ -23,9 +23,9 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64
     throw "No prebuilt binary for Windows $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture). Use a Rust build from source."
 }
 
-$asset = "trick-$Version-x86_64-pc-windows-msvc.zip"
+$asset = "powerup-$Version-x86_64-pc-windows-msvc.zip"
 $base = "https://github.com/$repo/releases/download/$Version"
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("trick-install-" + [guid]::NewGuid().ToString('N'))
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("powerup-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
     $zip = Join-Path $tmp $asset
@@ -47,19 +47,19 @@ try {
     }
 
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
-    $binary = Join-Path $tmp 'trick.exe'
+    $binary = Join-Path $tmp 'powerup.exe'
     if (-not (Test-Path $binary)) {
-        throw 'The archive did not contain trick.exe.'
+        throw 'The archive did not contain powerup.exe.'
     }
 
     if (-not $InstallDir) {
         if (-not $env:LOCALAPPDATA) {
-            throw 'LOCALAPPDATA is not set; set TRICK_INSTALL_DIR.'
+            throw 'LOCALAPPDATA is not set; set POWERUP_INSTALL_DIR.'
         }
-        $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Tricks'
+        $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Powerup'
     }
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    Copy-Item $binary (Join-Path $InstallDir 'trick.exe') -Force
+    Copy-Item $binary (Join-Path $InstallDir 'powerup.exe') -Force
 
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $parts = @()
@@ -70,9 +70,9 @@ try {
     }
     $env:Path = "$InstallDir;$env:Path"
 
-    Write-Host "Installed trick $Version to $(Join-Path $InstallDir 'trick.exe')"
-    Write-Host 'Open a new terminal, then run: trick --version'
-    & (Join-Path $InstallDir 'trick.exe') --version
+    Write-Host "Installed powerup $Version to $(Join-Path $InstallDir 'powerup.exe')"
+    Write-Host 'Open a new terminal, then run: powerup --version'
+    & (Join-Path $InstallDir 'powerup.exe') --version
 } finally {
     Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

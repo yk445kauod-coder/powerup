@@ -1,10 +1,32 @@
 # Changelog
 
-All notable changes to Tricks are documented here. The format follows
+All notable changes to Powerup are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- Skill powerups: `kind: skill` uses the same YAML frontmatter as an Agent Skills
+  `SKILL.md`, with optional `license`, `compatibility`, `metadata` and `allowed-tools`.
+- `powerup import skill <path>` imports a `SKILL.md` file or directory, copies
+  `scripts/`, `references/` and `assets/`, and generates a validated `powerup.yaml`.
+- `powerup export skill <name>` exports a powerup as a portable `SKILL.md` directory,
+  generating frontmatter for older powerups that do not have it.
+- Per-powerup MCP tools with JSON Schema generated from declared inputs.
+- MCP resources for every `POWERUP.md` and MCP prompts for every powerup.
+- Executable and skill examples for coding, writing, design and video planning.
+
+### Changed
+
+- `run` is now optional in `powerup.yaml` for skill powerups; executable powerups
+  still require a non-empty command.
+- `powerup list` and `powerup show` display the powerup kind.
+- `powerup new` writes frontmatter into the generated `POWERUP.md`.
+- The MCP server advertises `resources` and `prompts` capabilities in `initialize`.
 
 ## [0.1.1] - 2026-12-25
 
@@ -26,17 +48,18 @@ All notable changes to Tricks are documented here. The format follows
 
 ### Added
 
-- `trick-core`: `trick.yaml` parsing, validation, safe command templating,
+- `powerup-core`: `powerup.yaml` parsing, validation, safe command templating,
   local and installed stores, atomic installation and a Rust function registry.
-- `trick` CLI: `new`, `list`, `show`, `validate`, `run`, `install`, `doctor`
+- `powerup` CLI: `new`, `list`, `show`, `validate`, `run`, `install`, `doctor`
   and `mcp`.
-- `#[trick]` attribute macro with automatic name, doc-comment description and
+- `#[powerup]` attribute macro with automatic name, doc-comment description and
   typed parameter metadata.
-- `trick-mcp`: a newline-delimited JSON-RPC 2.0 server exposing one `trick` tool
+- `powerup-mcp`: a newline-delimited JSON-RPC 2.0 server exposing one `powerup` tool
   with `list`, `show` and `run` actions over stdio.
-- Working `examples/hello-trick`.
+- Working `examples/hello-powerup`.
 - Documentation for the format, CLI, MCP server, macro and security model.
 
-[Unreleased]: https://github.com/yk445kauod-coder/tricks/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/yk445kauod-coder/tricks/releases/tag/v0.1.1
-[0.1.0]: https://github.com/yk445kauod-coder/tricks/releases/tag/v0.1.0
+[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.2.0
+[0.1.1]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.1.1
+[0.1.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.1.0

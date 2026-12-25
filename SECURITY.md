@@ -10,7 +10,7 @@
 
 Use GitHub's private vulnerability reporting:
 
-<https://github.com/yk445kauod-coder/tricks/security/advisories/new>
+<https://github.com/yk445kauod-coder/powerup/security/advisories/new>
 
 Do not open a public issue, discussion or pull request for a vulnerability, and do
 not include tokens, credentials, private repository contents or personal data in a
@@ -29,15 +29,15 @@ remain anonymous.
 
 ## Threat model
 
-Tricks runs commands that the user installs or writes. That is the product, not a
+Powerup runs commands that the user installs or writes. That is the product, not a
 vulnerability. The security boundary is:
 
-- a trick is trusted code, like a shell script or a Makefile;
+- a powerup is trusted code, like a shell script or a Makefile;
 - input values must be passed as data, never reinterpreted as extra shell syntax;
-- `trick install` must copy a validated directory without following symbolic links;
+- `powerup install` must copy a validated directory without following symbolic links;
 - the MCP server must keep protocol traffic on stdout and logs on stderr;
 - a malformed manifest, missing file or closed pipe must produce an error, not a
   panic.
 
-Only install tricks from sources you trust. Review `trick.yaml` and `TRICK.md`
-before running a trick, especially when it came from an agent.
+Only install powerups from sources you trust. Review `powerup.yaml` and `POWERUP.md`
+before running a powerup, especially when it came from an agent.
