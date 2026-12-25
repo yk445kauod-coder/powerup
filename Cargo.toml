@@ -19,7 +19,7 @@ repository = "https://github.com/yk445kauod-coder/tricks"
 anyhow = "1.0"
 assert_cmd = "2.0"
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
-dirs = "6.0"
+dirs = "7.0"
 inventory = "0.3"
 predicates = "3.1"
 proc-macro2 = "1.0"
@@ -28,7 +28,7 @@ semver = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_yaml = "0.9"
-syn = { version = "2.0", features = ["full"] }
+syn = { version = "3.0", features = ["full"] }
 tempfile = "3.14"
 thiserror = "2.0"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "sync"] }
