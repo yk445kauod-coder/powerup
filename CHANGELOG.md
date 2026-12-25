@@ -6,6 +6,22 @@ All notable changes to Tricks are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Added
+
+- Prebuilt release binaries for Linux x86_64, macOS (universal), and Windows x86_64.
+- One-line `install.sh` and `install.ps1` installers that download the matching
+  binary and verify its SHA-256 checksum.
+- A tag-driven release workflow that builds archives, publishes checksums, and
+  attaches them to the GitHub Release.
+
+### Changed
+
+- End-user installation no longer requires a Rust toolchain or a build step.
+- The README installation section now leads with the binary installers; source
+  builds are documented separately for contributors.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added
@@ -21,5 +37,6 @@ All notable changes to Tricks are documented here. The format follows
 - Working `examples/hello-trick`.
 - Documentation for the format, CLI, MCP server, macro and security model.
 
-[Unreleased]: https://github.com/yk445kauod-coder/tricks/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/yk445kauod-coder/tricks/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/yk445kauod-coder/tricks/releases/tag/v0.1.1
 [0.1.0]: https://github.com/yk445kauod-coder/tricks/releases/tag/v0.1.0

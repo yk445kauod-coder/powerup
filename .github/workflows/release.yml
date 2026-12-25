@@ -1,0 +1,145 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  REPO: yk445kauod-coder/tricks
+
+jobs:
+  linux-x86_64:
+    name: linux x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          cargo build --locked --release -p trick-cli --target x86_64-unknown-linux-musl
+          name="trick-${TAG}-x86_64-unknown-linux-musl"
+          mkdir -p dist/package
+          cp target/x86_64-unknown-linux-musl/release/trick dist/package/trick
+          cp README.md LICENSE dist/package/
+          tar -czf "dist/${name}.tar.gz" -C dist/package trick README.md LICENSE
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trick-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  windows-x86_64:
+    name: windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --locked --release -p trick-cli
+          $name = "trick-$env:TAG-x86_64-pc-windows-msvc"
+          New-Item -ItemType Directory -Force -Path dist/package | Out-Null
+          Copy-Item target/release/trick.exe dist/package/trick.exe
+          Copy-Item README.md, LICENSE dist/package
+          Compress-Archive -Path dist/package/* -DestinationPath "dist/$name.zip"
+          $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content -Encoding ascii "dist/$name.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trick-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  macos-universal:
+    name: macOS universal
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --locked --release -p trick-cli --target x86_64-apple-darwin
+          cargo build --locked --release -p trick-cli --target aarch64-apple-darwin
+          name="trick-${TAG}-universal-apple-darwin"
+          mkdir -p dist/package
+          lipo -create -output dist/package/trick \
+            target/x86_64-apple-darwin/release/trick \
+            target/aarch64-apple-darwin/release/trick
+          cp README.md LICENSE dist/package/
+          tar -czf "dist/${name}.tar.gz" -C dist/package trick README.md LICENSE
+          (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trick-macos-universal
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: publish release
+    needs: [linux-x86_64, windows-x86_64, macos-universal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trick-*
+          path: dist
+          merge-multiple: true
+      - name: Attach binaries
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing matching assets."
+          else
+            gh release create "$TAG" --repo "$REPO" \
+              --title "Tricks ${TAG#v}" \
+              --latest \
+              --notes "Prebuilt binaries for Linux x86_64, macOS (universal), and Windows x86_64. Install with scripts/install.sh or scripts/install.ps1."
+          fi
+          gh release upload "$TAG" dist/* --repo "$REPO" --clobber

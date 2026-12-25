@@ -3,7 +3,9 @@
 Thanks for improving Tricks. This project values small, complete changes with
 tests and clear error messages.
 
-## Prerequisites
+## Local toolchain
+
+End users install a prebuilt binary and do not need Rust. Contributors need:
 
 - Rust **1.88+** (the toolchain file uses stable)
 - `rustfmt` and `clippy`

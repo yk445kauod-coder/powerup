@@ -37,9 +37,39 @@ trick run examples/hello-trick --input who=Rust
 
 ## Install
 
-Requirements: Rust **1.88+** (edition 2024).
+No Rust toolchain is needed. Tricks ships a prebuilt binary for Linux x86_64,
+macOS (Intel and Apple silicon), and Windows x86_64.
 
-From this repository:
+Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yk445kauod-coder/tricks/main/scripts/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/yk445kauod-coder/tricks/main/scripts/install.ps1 | iex
+```
+
+The installer downloads the matching archive, verifies its SHA-256 checksum and
+installs `trick` for the current user. It needs `curl` or `wget` on Linux/macOS;
+Windows uses the built-in PowerShell downloader.
+
+Pin a release or choose another directory:
+
+```sh
+TRICK_VERSION=v0.1.1 TRICK_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+```
+
+You can also download an archive from the
+[releases page](https://github.com/yk445kauod-coder/tricks/releases) and put the
+single `trick` binary anywhere on your `PATH`. The Linux build is statically
+linked; the macOS and Windows builds use only the operating system runtime.
+
+### Build from source
+
+Contributors need Rust **1.88+** (edition 2024):
 
 ```sh
 cargo install --path crates/trick-cli
@@ -367,6 +397,9 @@ tricks/
 ├── assets/
 │   ├── logo.svg
 │   └── logo.jpg
+├── scripts/
+│   ├── install.sh       # Linux/macOS binary installer
+│   └── install.ps1      # Windows binary installer
 └── README.md
 ```
 
