@@ -6,6 +6,25 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25
+
+### Added
+
+- `powerup graph [path] [--dot] [--check]` builds a static dependency graph for a
+  catalog. It resolves flow child references by relative path or catalog name,
+  loads nested children, reports missing edges and cycles, emits Graphviz DOT and
+  returns exit code 1 from `--check` when the graph is unhealthy.
+- `--json` output for `powerup graph`, with stable nodes, edges, cycles, missing
+  children and catalog problems.
+- A real demo pipeline in `demo/make_demo.py`: captures `plan`, `run`, `test` and
+  `graph` from the binary, renders terminal screenshots, synthesizes a soundtrack
+  and produces a 1600x900 MP4 and GIF.
+
+### Changed
+
+- The README demo is now a real CLI session with screenshots and an MP4 that has
+  audio. The Blender scene and mock terminal cards were removed.
+
 ## [0.11.0] - 2026-12-25
 
 ### Added

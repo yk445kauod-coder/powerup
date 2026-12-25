@@ -10,6 +10,8 @@ const AFTER_HELP: &str = "Examples:
   powerup validate hello-powerup
   powerup test hello-powerup
   powerup plan hello-powerup --input who=Rust
+  powerup graph
+  powerup graph --dot
   powerup run hello-powerup --input who=Rust
   powerup run hello-flow
   powerup install ./hello-powerup
@@ -130,6 +132,20 @@ pub enum Command {
         /// Enforce the manifest's permissions with the platform sandbox
         #[arg(long)]
         sandbox: bool,
+    },
+
+    /// Show the dependency graph of a catalog
+    Graph {
+        /// Catalog root (defaults to ./powerups)
+        path: Option<PathBuf>,
+
+        /// Emit Graphviz DOT instead of the terminal view
+        #[arg(long)]
+        dot: bool,
+
+        /// Exit with status 1 when the graph has cycles, missing children or invalid entries
+        #[arg(long)]
+        check: bool,
     },
 
     /// Show what a powerup would run without executing it

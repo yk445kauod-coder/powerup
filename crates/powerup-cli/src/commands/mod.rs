@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod doctor;
 pub mod export;
+pub mod graph;
 pub mod import;
 pub mod install;
 pub mod integrate;

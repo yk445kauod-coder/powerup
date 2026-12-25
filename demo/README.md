@@ -1,50 +1,45 @@
-# Powerup visual demo
+# Powerup demo capture
 
-The README screenshots and the looping animation are generated from a
-Blender scene. The scene is intentionally small and reproducible: it uses
-the product mark, the `#F46623` accent, floating terminal cards, and a
-four-step "how it works" strip.
+The demo is captured from the real `powerup` binary, not from a mockup. The
+script runs the checked-in examples, records the exact output, renders the
+screenshots, synthesizes a soundtrack and encodes the MP4 and GIF.
 
 ## Assets
 
 | File | What it shows |
 | --- | --- |
-| `assets/demo/hero.png` | 3D brand still: the Powerup tile, plan/run cards, orange halo |
-| `assets/demo/how-it-works.png` | Manifest → validate → execute → serve, with a live terminal strip |
-| `assets/demo/terminal.png` | A real `powerup plan` and `powerup run` session |
-| `assets/demo/demo.gif` | 4-second looping camera move |
-| `assets/demo/powerup-demo.mp4` | Same animation as H.264 video |
-
-`powerup-demo.blend` is the editable scene. `powerup_demo.py` is the source of
-truth; the `.blend` file is saved by the script after each render.
+| `assets/demo/screenshot-plan.png` | `powerup plan` resolving a flow, child powerup and condition |
+| `assets/demo/screenshot-run.png` | `powerup run` followed by `powerup test` |
+| `assets/demo/screenshot-graph.png` | `powerup graph` resolving the child edge |
+| `assets/demo/demo.gif` | 19-second terminal session, looping silently |
+| `assets/demo/powerup-demo.mp4` | Same session at 1600×900 with AAC audio |
 
 ## Regenerate
 
-Install Blender, Chromium and ffmpeg. The scene uses Inter and JetBrains Mono:
+Build the CLI first, then install the contributor-only Python dependencies:
 
 ```sh
-sudo apt-get install -y blender chromium ffmpeg fonts-inter fonts-jetbrains-mono
 cargo build --release -p powerup-cli
-POWERUP_BIN=target/release/powerup demo/render.sh
+python3 -m pip install pillow numpy imageio-ffmpeg
+python3 demo/make_demo.py --bin target/release/powerup
 ```
 
-The script renders:
+`make_demo.py` performs these steps:
 
-- two 1600×900 stills with Cycles CPU at 32 samples;
-- a 800×450, 24 fps, 96-frame animation at 12 samples;
-- the terminal capture from the actual CLI output;
-- the GIF palette from the MP4.
+1. runs `powerup plan`, `powerup run`, `powerup test` and `powerup graph` against
+   `examples/`;
+2. renders the three 1600×900 screenshots with Pillow;
+3. draws 578 frames at 30 fps with typed commands, blinking cursors and line-by-line
+   output;
+4. synthesizes keyboard ticks, line ticks, a completion chime and a low ambient bed;
+5. encodes H.264/AAC MP4 and a 12 fps GIF with a limited palette.
 
-The animation is a loop: the camera moves left → right → left, the logo
-counter-rotates, and the two cards float in opposite directions.
+Use `--skip-video` when you only need fresh screenshots.
 
-## Scene notes
+## Notes
 
-- Renderer: Cycles CPU, no denoiser (the Debian Blender build has no
-  OpenImageDenoise support), 32 samples for stills and 12 for motion.
-- Brand palette: `#F46623` orange, `#F7F1EA` paper, `#15110E` ink,
-  `#B9A7FF` lavender fill.
-- The orange ring and card rules are emission materials; a compositor
-  `FOG_GLOW` node supplies the bloom.
-- No external textures or image assets are used. Everything is geometry and
-  text, so the scene stays portable.
+- Every command and output line is captured from the binary at render time.
+- The logo is the checked-in `assets/logo.jpg` tile.
+- The MP4 is the version with sound; the GIF is intentionally silent.
+- The capture uses `NO_COLOR=1` so the output stays portable, then applies the
+  Powerup palette to prompt and status lines in the renderer.

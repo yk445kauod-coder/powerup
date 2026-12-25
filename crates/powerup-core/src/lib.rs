@@ -9,6 +9,7 @@ pub mod condition;
 pub mod doc;
 pub mod error;
 pub mod flow;
+pub mod graph;
 pub mod model;
 pub mod pack;
 pub mod paths;
@@ -28,6 +29,7 @@ pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
 pub use error::{Error, Result};
 pub use flow::{FlowOutcome, FlowStepOutcome, MAX_FLOW_DEPTH, run_flow};
+pub use graph::{GraphEdge, GraphMissing, GraphNode, GraphProblem, PowerupGraph, build_graph};
 pub use model::{
     DOC_FILE, FilePermissions, FlowSpec, FlowStep, InputKind, InputSpec, MANIFEST_FILE, Manifest,
     Permissions, PowerupKind, RunSpec, WorkingDirectory,

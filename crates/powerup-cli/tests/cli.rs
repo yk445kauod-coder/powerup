@@ -821,7 +821,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, run, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, run, graph, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
@@ -1578,4 +1578,62 @@ fn new_flow_scaffolds_a_passing_flow() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Flow complete."));
+}
+
+#[test]
+fn graph_command_resolves_edges_and_checks_the_catalog() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "child", "echo child", NO_INPUTS);
+
+    let parent = sandbox.project().join("powerups").join("parent");
+    fs::create_dir_all(&parent).unwrap();
+    fs::write(
+        parent.join("powerup.yaml"),
+        "name: parent\nversion: 0.1.0\ndescription: Parent flow\nkind: flow\nflow:\n  steps:\n    - id: greet\n      powerup: child\n",
+    )
+    .unwrap();
+    fs::write(parent.join("POWERUP.md"), "# parent\n\nParent flow.\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["graph"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 nodes"))
+        .stdout(predicate::str::contains("1 edges"))
+        .stdout(predicate::str::contains("parent greet → child"));
+
+    sandbox.cmd().args(["graph", "--check"]).assert().success();
+
+    sandbox
+        .cmd()
+        .args(["--json", "graph"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"resolved\": true"))
+        .stdout(predicate::str::contains("\"to\": \"child\""));
+
+    sandbox
+        .cmd()
+        .args(["graph", "--dot"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("digraph powerups"))
+        .stdout(predicate::str::contains("\"parent\" -> \"child\""));
+
+    let missing = sandbox.project().join("powerups").join("missing");
+    fs::create_dir_all(&missing).unwrap();
+    fs::write(
+        missing.join("powerup.yaml"),
+        "name: missing\nversion: 0.1.0\ndescription: Missing flow\nkind: flow\nflow:\n  steps:\n    - id: lost\n      powerup: nowhere\n",
+    )
+    .unwrap();
+    fs::write(missing.join("POWERUP.md"), "# missing\n\nMissing flow.\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["graph", "--check"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("nowhere"));
 }

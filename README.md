@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.11.0-F46623?style=flat-square" alt="Version 0.11.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.12.0-F46623?style=flat-square" alt="Version 0.12.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -35,7 +35,7 @@
 > Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.11.0:** flow steps can retry failed commands and child powerups with exponential backoff, and every result reports the attempt count. [See the flow format →](#flows)
+> **New in 0.12.0:** `powerup graph` resolves flow composition, reports cycles and missing children, and exits non-zero in CI with `--check`. The demo is now a real 19-second CLI capture with sound. [See the graph command →](#cli-reference)
 
 ## Contents
 
@@ -93,7 +93,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.11.0 · 286 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.12.0 · 294 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -110,7 +110,7 @@ No server. No build step. The flow read the child powerup's captured stdout, ski
 the signature step when it was empty, and rendered one final output.
 
 <p align="center">
-  <img src="assets/demo/terminal.png" width="900" alt="Terminal screenshot: powerup plan renders the exact echo command, then powerup run prints Hello, Rust!">
+  <a href="assets/demo/screenshot-run.png"><img src="assets/demo/screenshot-run.png" width="900" alt="Real terminal screenshot: powerup run executes the greeting flow, then powerup test reports two passing tests"></a>
 </p>
 
 ---
@@ -118,17 +118,32 @@ the signature step when it was empty, and rendered one final output.
 ## Demo
 
 <p align="center">
-  <img src="assets/demo/demo.gif" width="900" alt="Animated 3D Powerup demo: a white rounded tile with an orange disc and black sparkle, flanked by floating plan and run terminal cards">
+  <a href="assets/demo/powerup-demo.mp4"><img src="assets/demo/demo.gif" width="900" alt="Animated real Powerup CLI session: plan, run, test and graph commands with their actual output"></a>
 </p>
 
 <p align="center">
-  <sub><b>Blender-rendered loop.</b> <a href="assets/demo/hero.png">Hero still</a> · <a href="assets/demo/powerup-demo.mp4">MP4</a> · <a href="demo/README.md">scene source</a></sub>
+  <sub><b>19-second real CLI session with sound.</b> <a href="assets/demo/powerup-demo.mp4">Watch the MP4 with audio</a> · <a href="demo/README.md">rebuild the capture</a></sub>
 </p>
 
-The demo is generated from geometry and text in Blender, not a screenshot of a
-mockup: the plan/run cards show the same commands the CLI runs, and the motion is
-a four-second camera loop. The terminal image above is captured from the real
-`powerup` binary.
+Every frame comes from the checked-in examples and the actual `powerup` binary.
+The capture runs `plan`, `run`, `test` and `graph`; it does not use a mock terminal,
+a 3D render or a hand-written output card.
+
+### Screenshots
+
+<p align="center">
+  <a href="assets/demo/screenshot-plan.png"><img src="assets/demo/screenshot-plan.png" width="32%" alt="Screenshot: powerup plan shows the resolved child powerup, command and condition"></a>
+  <a href="assets/demo/screenshot-run.png"><img src="assets/demo/screenshot-run.png" width="32%" alt="Screenshot: powerup run prints the greeting and powerup test reports two passes"></a>
+  <a href="assets/demo/screenshot-graph.png"><img src="assets/demo/screenshot-graph.png" width="32%" alt="Screenshot: powerup graph shows the greeting flow edge to the hello child powerup"></a>
+</p>
+
+<p align="center">
+  <sub><b>Plan</b> before execution · <b>Run + test</b> the real contract · <b>Graph</b> the composition.</sub>
+</p>
+
+`demo/make_demo.py` captures the output, renders the screenshots, synthesizes the
+soundtrack and encodes the MP4 and GIF. See [`demo/README.md`](demo/README.md) for
+the commands and dependencies.
 
 ---
 
@@ -344,14 +359,9 @@ my-powerup/
 └── fixtures/        # optional: offline inputs used by tests
 ```
 
-<p align="center">
-  <img src="assets/demo/how-it-works.png" width="900" alt="How a powerup runs: powerup.yaml, validate, execute, and serve over MCP, with a live validate and run terminal strip">
-</p>
-
 The same contract drives all three paths: validate the manifest and docs, route by
-`kind`, then execute locally or expose the result to agents over MCP. The diagram is
-a static image, so it renders on GitHub, in editors, and in terminals that do not
-support rich diagrams.
+`kind`, then execute locally or expose the result to agents over MCP. `powerup graph`
+shows the composition edges before a flow runs.
 
 ### Resolution order
 
@@ -669,6 +679,7 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 | Command | What it does |
 | --- | --- |
 | `powerup plan <name> [--input key=value]` | Render the command or flow steps without executing anything |
+| `powerup graph [path] [--dot] [--check]` | Resolve flow child references, report cycles and missing children, and optionally emit Graphviz DOT |
 | `powerup run <name> [--input key=value] [--sandbox]` | Run a command or flow, stream output, and propagate the exit code |
 
 `--input` is repeatable. Values may contain `=`. Duplicate keys, unknown inputs and
@@ -676,6 +687,11 @@ missing required inputs produce a clear error before the command starts.
 
 For a flow, human output shows one line per step and the final `flow.output`; JSON output
 includes `kind: "flow"`, `output` and the complete `steps` array.
+
+`powerup graph` scans a catalog root (defaults to `./powerups`), resolves each flow's
+`powerup` child by path first and by name second, and reports missing children, cycles and
+invalid catalog entries. `--check` exits `1` when any of those are present, so the same
+command works in CI. `--dot` emits Graphviz; `--json` returns the graph object.
 
 ### Share and trust
 
@@ -701,9 +717,9 @@ includes `kind: "flow"`, `output` and the complete `steps` array.
 
 ### JSON output
 
-`--json` works with `new`, `list`, `show`, `plan`, `run`, `validate`, `test`, `pack`, `install`,
-`verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep their usual
-meaning.
+`--json` works with `new`, `list`, `show`, `plan`, `graph`, `run`, `validate`, `test`, `pack`,
+`install`, `verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep
+their usual meaning.
 
 ```json
 {
@@ -1031,7 +1047,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-The current suite passes **286 tests**. CI also validates the 77-entry
+The current suite passes **294 tests**. CI also validates the 77-entry
 catalog and runs the checked-in examples.
 
 ### Project layout
@@ -1057,12 +1073,9 @@ powerup/
 ├── assets/
 │   ├── logo.jpg
 │   ├── logo.svg
-│   └── demo/              # Blender stills, terminal capture, GIF and MP4
+│   └── demo/              # real CLI screenshots, GIF and MP4
 ├── demo/
-│   ├── powerup_demo.py    # Blender scene source
-│   ├── capture_terminal.py
-│   ├── render.sh
-│   └── powerup-demo.blend
+│   └── make_demo.py       # captures the binary, renders stills, MP4 and GIF
 ├── scripts/
 │   ├── install.sh         # Linux/macOS binary installer
 │   └── install.ps1        # Windows binary installer
