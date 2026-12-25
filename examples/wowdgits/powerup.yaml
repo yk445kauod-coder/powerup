@@ -1,0 +1,10 @@
+name: wowdgits
+version: 2.0.0
+description: Build interfaces with the wowdgits widget library, its design kits and its MCP server.
+author: "wowdgits"
+tags:
+  - ui
+  - widgets
+  - design-systems
+  - mcp
+kind: skill

@@ -925,3 +925,39 @@ fn json_integrate_reports_paths_and_update_state() {
     assert_eq!(value["updated"], false);
     assert!(value["configPath"].as_str().unwrap().ends_with(".mcp.json"));
 }
+
+#[test]
+fn wowdgits_skill_example_validates_and_exports() {
+    let sandbox = Sandbox::new();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("examples")
+        .join("wowdgits");
+    let output = sandbox.project().join("wowdgits-skill");
+
+    sandbox
+        .cmd()
+        .args(["validate", example.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"));
+
+    sandbox
+        .cmd()
+        .args([
+            "export",
+            "skill",
+            example.to_str().unwrap(),
+            "--output",
+            output.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("exported"));
+
+    assert!(output.join("SKILL.md").is_file());
+    let skill = fs::read_to_string(output.join("SKILL.md")).unwrap();
+    assert!(skill.contains("https://wowdgits.pages.dev/mcp"));
+    assert!(output.join("scripts/wowdgits-mcp.sh").is_file());
+}

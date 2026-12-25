@@ -9,11 +9,13 @@ Every directory here is a complete, validated powerup.
 | `writing-review` | skill | Editing workflow with an output contract |
 | `design-review` | skill | Interface critique and accessibility checks |
 | `video-shotlist` | skill | Production planning with a shot table |
+| `wowdgits` | skill | Integrates the wowdgits widget and design-kit library over MCP |
 
 ```sh
 powerup validate examples/hello-powerup
 powerup run examples/hello-powerup --input who=Rust
 powerup show examples/code-review
+powerup show examples/wowdgits
 ```
 
 Skill powerups do not run a command. Load them through an MCP prompt or resource, or

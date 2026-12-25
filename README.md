@@ -48,6 +48,8 @@ powerup run examples/hello-powerup --input who=Rust
   so agents get the variables they expect and no command can hang forever.
 - **Project ready** — `powerup integrate` adds a local `./powerups` catalog and a
   `powerup` entry to `.mcp.json` without touching unrelated servers.
+- **Integrated example** — `examples/wowdgits` packages the live wowdgits widget
+  library and design kits as a skill powerup with a runnable MCP helper.
 - **For people** — the CLI is friendly, streams output live and returns the exit code
   you expect.
 - **Rust native** — annotate a function with `#[powerup]` and it appears in the Rust
@@ -133,6 +135,7 @@ powerup validate examples/hello-powerup
 powerup run examples/hello-powerup
 powerup run examples/hello-powerup --input who=agent
 powerup show examples/code-review
+powerup show examples/wowdgits
 powerup --json list
 ```
 

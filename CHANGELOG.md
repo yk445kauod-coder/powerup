@@ -21,6 +21,8 @@ All notable changes to Powerup are documented here. The format follows
 - `run.timeout_seconds` enforcement; timed-out commands are killed and reported as
   an error instead of hanging an agent.
 - MCP `verify` action and runtime metadata (`env`, `timeoutSeconds`) in `show`.
+- `examples/wowdgits` integrates the wowdgits widget and design-kit library as a
+  skill powerup, with a runnable MCP helper and an export round-trip test.
 
 ### Changed
 
