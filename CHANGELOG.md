@@ -6,6 +6,22 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- `--json` output for `new`, `list`, `show`, `run`, `validate`, `pack`, `install`
+  and `doctor`, giving agents stable structured data without ANSI parsing.
+- JSON `run` captures stdout, stderr, exit code and signal while preserving the
+  child process exit code.
+- `validate` action on the MCP `powerup` management tool, returning structured
+  validation issues alongside the usual `list`, `show` and `run` actions.
+
+### Changed
+
+- README documents the JSON integration surface, the full automation workflow and
+  the MCP `validate` action.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
@@ -76,7 +92,8 @@ All notable changes to Powerup are documented here. The format follows
 - Working `examples/hello-powerup`.
 - Documentation for the format, CLI, MCP server, macro and security model.
 
-[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.4.0
 [0.3.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.2.0
 [0.1.1]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.1.1

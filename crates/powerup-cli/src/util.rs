@@ -1,5 +1,6 @@
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use powerup_core::InputValues;
+use serde_json::Value;
 
 /// Parses repeated `KEY=VALUE` flags. Values may contain `=`, keys may not.
 pub fn parse_inputs(raw: &[String]) -> Result<InputValues> {
@@ -25,4 +26,11 @@ pub fn parse_inputs(raw: &[String]) -> Result<InputValues> {
 /// Maps an OS process exit code onto an `ExitCode`-friendly byte.
 pub fn exit_code(code: i32) -> u8 {
     u8::try_from(code).unwrap_or(1)
+}
+
+/// Writes pretty JSON to stdout for agent and shell integrations.
+pub fn print_json(value: &Value) -> Result<()> {
+    let text = serde_json::to_string_pretty(value).context("could not serialize JSON output")?;
+    outln!("{text}");
+    Ok(())
 }

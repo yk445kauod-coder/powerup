@@ -3,10 +3,12 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use powerup_core::{Manifest, PowerupKind, RunSpec, SkillFrontmatter, validate_name};
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
-pub fn run(name: &str, skill: bool, printer: Printer) -> Result<u8> {
+pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Result<u8> {
     if let Err(reason) = validate_name(name) {
         bail!("invalid powerup name `{name}`: {reason}");
     }
@@ -60,6 +62,19 @@ pub fn run(name: &str, skill: bool, printer: Printer) -> Result<u8> {
     if let Err(error) = write_files(&root, &yaml, &doc) {
         let _ = fs::remove_dir_all(&root);
         return Err(error);
+    }
+
+    if json_output {
+        util::print_json(&json!({
+            "name": name,
+            "path": root.display().to_string(),
+            "kind": if skill { "skill" } else { "executable" },
+            "files": [
+                root.join("powerup.yaml").display().to_string(),
+                root.join("POWERUP.md").display().to_string(),
+            ],
+        }))?;
+        return Ok(0);
     }
 
     outln!(

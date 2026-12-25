@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::Context;
 use powerup_core::model::value_to_string;
 use powerup_core::{
@@ -354,7 +356,16 @@ impl Server {
                 let success = outcome.success();
                 Ok((run_payload(&powerup, outcome), !success))
             }
-            other => Err(format!("unknown action `{other}`; use list, show or run")),
+            "validate" => {
+                let target = required_name(arguments, "validate")?;
+                let report = powerup_core::validate_path(Path::new(target))
+                    .map_err(|error| error.to_string())?;
+                let valid = report.is_valid();
+                Ok((validation_payload(&report), !valid))
+            }
+            other => Err(format!(
+                "unknown action `{other}`; use list, show, run or validate"
+            )),
         }
     }
 
@@ -475,7 +486,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
             "title": "Powerup",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show` or `run` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
+        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run` or `validate` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
     })
 }
 
@@ -483,18 +494,18 @@ fn tool_descriptor() -> Value {
     json!({
         "name": "powerup",
         "title": "Powerup",
-        "description": "List, inspect or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code).",
+        "description": "List, inspect, validate or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `validate` (check a directory or powerup.yaml and return structured issues).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["list", "show", "run"],
+                    "enum": ["list", "show", "run", "validate"],
                     "description": "What to do with the powerup catalog."
                 },
                 "name": {
                     "type": "string",
-                    "description": "Powerup name or path. Required for show and run."
+                    "description": "Powerup name or path. Required for show, run and validate."
                 },
                 "inputs": {
                     "type": "object",
@@ -596,6 +607,34 @@ fn run_payload(powerup: &LoadedPowerup, outcome: RunOutcome) -> Value {
         "signal": outcome.signal(),
         "stdout": outcome.stdout,
         "stderr": outcome.stderr,
+    })
+}
+
+fn validation_payload(report: &powerup_core::ValidationReport) -> Value {
+    let issues = report
+        .issues
+        .iter()
+        .map(|issue| {
+            json!({
+                "severity": match issue.severity {
+                    powerup_core::Severity::Error => "error",
+                    powerup_core::Severity::Warning => "warning",
+                },
+                "message": issue.message,
+                "file": issue.file.as_ref().map(|file| file.display().to_string()),
+                "line": issue.line,
+                "column": issue.column,
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "valid": report.is_valid(),
+        "root": report.root.display().to_string(),
+        "manifestPath": report.manifest_path.display().to_string(),
+        "docPath": report.doc_path.display().to_string(),
+        "errors": report.error_count(),
+        "warnings": report.warning_count(),
+        "issues": issues,
     })
 }
 

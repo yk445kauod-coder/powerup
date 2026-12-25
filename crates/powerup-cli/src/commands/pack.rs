@@ -4,8 +4,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use powerup_core::Store;
 use powerup_core::pack::{self, default_file_name};
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
 pub fn run(
     store: &Store,
@@ -13,6 +15,7 @@ pub fn run(
     output: Option<&Path>,
     force: bool,
     printer: Printer,
+    json_output: bool,
 ) -> Result<u8> {
     let powerup = store.resolve(name)?;
     let output = match output {
@@ -23,6 +26,16 @@ pub fn run(
     };
 
     let outcome = pack::pack(powerup.root(), &output, force)?;
+    if json_output {
+        util::print_json(&json!({
+            "name": outcome.name,
+            "version": outcome.version,
+            "path": outcome.path.display().to_string(),
+            "files": outcome.files,
+            "bytes": outcome.bytes,
+        }))?;
+        return Ok(0);
+    }
     outln!(
         "{} packed {} {} to {}",
         printer.sparkle(),

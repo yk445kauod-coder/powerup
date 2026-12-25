@@ -8,8 +8,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::Result;
 use powerup_core::paths::user_base_dir;
 use powerup_core::{Paths, Scope, Store};
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Status {
@@ -24,6 +26,16 @@ struct Check {
     status: Status,
     detail: String,
     hint: Option<String>,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warning",
+            Self::Fail => "failure",
+        }
+    }
 }
 
 impl Check {
@@ -65,14 +77,7 @@ struct Section {
     checks: Vec<Check>,
 }
 
-pub fn run(printer: Printer) -> Result<u8> {
-    outln!(
-        "{} {}",
-        printer.sparkle(),
-        printer.accent_bold("powerup doctor")
-    );
-    outln!();
-
+pub fn run(printer: Printer, json_output: bool) -> Result<u8> {
     let sections = [
         Section {
             title: "Environment",
@@ -90,6 +95,46 @@ pub fn run(printer: Printer) -> Result<u8> {
 
     let mut warnings = 0;
     let mut failures = 0;
+    for section in &sections {
+        for check in &section.checks {
+            match check.status {
+                Status::Warn => warnings += 1,
+                Status::Fail => failures += 1,
+                Status::Ok => {}
+            }
+        }
+    }
+
+    if json_output {
+        let sections = sections
+            .iter()
+            .map(|section| {
+                json!({
+                    "title": section.title,
+                    "checks": section.checks.iter().map(|check| json!({
+                        "label": check.label,
+                        "status": check.status.as_str(),
+                        "detail": check.detail,
+                        "hint": check.hint,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect::<Vec<_>>();
+        util::print_json(&json!({
+            "ok": failures == 0,
+            "failures": failures,
+            "warnings": warnings,
+            "sections": sections,
+        }))?;
+        return Ok(if failures == 0 { 0 } else { 1 });
+    }
+
+    outln!(
+        "{} {}",
+        printer.sparkle(),
+        printer.accent_bold("powerup doctor")
+    );
+    outln!();
 
     for section in &sections {
         outln!("{}", printer.accent_bold(section.title));
@@ -102,11 +147,6 @@ pub fn run(printer: Printer) -> Result<u8> {
             outln!("  {symbol} {:<20} {}", check.label, check.detail);
             if let Some(hint) = &check.hint {
                 outln!("      {} {}", printer.dim("hint:"), printer.dim(hint));
-            }
-            match check.status {
-                Status::Warn => warnings += 1,
-                Status::Fail => failures += 1,
-                Status::Ok => {}
             }
         }
         outln!();

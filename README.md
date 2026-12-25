@@ -71,7 +71,7 @@ Windows uses the built-in PowerShell downloader.
 Pin a release or choose another directory:
 
 ```sh
-POWERUP_VERSION=v0.3.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.4.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
@@ -122,6 +122,7 @@ powerup validate examples/hello-powerup
 powerup run examples/hello-powerup
 powerup run examples/hello-powerup --input who=agent
 powerup show examples/code-review
+powerup --json list
 ```
 
 Scaffold an instruction-only skill, then export it for an Agent Skills tool:
@@ -294,8 +295,8 @@ Errors exit with code 1. Warnings are printed but exit with code 0.
 
 ## CLI reference
 
-Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`.
-The `NO_COLOR` environment variable also disables ANSI colors.
+Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
+`--json` (see below). The `NO_COLOR` environment variable also disables ANSI colors.
 
 | Command | What it does |
 | --- | --- |
@@ -362,6 +363,39 @@ powerup pack code-review --output ./dist/code-review.powerup.tar.gz
 Packing validates the powerup and refuses symlinks. The archive is written to a
 temporary file and renamed, so a failed pack never leaves a partial archive.
 
+### Machine-readable JSON
+
+`--json` turns the outputs agents need into stable JSON on stdout. It works with `new`,
+`list`, `show`, `run`, `validate`, `pack`, `install` and `doctor`; the process exit code
+keeps its usual meaning.
+
+```sh
+powerup --json new review-helper --skill
+powerup --json validate examples/hello-powerup
+powerup --json run examples/hello-powerup --input who=agent
+powerup --json pack examples/hello-powerup --output ./dist/hello.powerup.tar.gz
+powerup --json install ./dist/hello.powerup.tar.gz
+powerup --json doctor
+```
+
+A JSON `run` captures the child process instead of streaming it:
+
+```json
+{
+  "name": "hello-powerup",
+  "version": "0.1.0",
+  "command": ["echo", "Hello, agent!"],
+  "success": true,
+  "exitCode": 0,
+  "signal": null,
+  "stdout": "Hello, agent!\n",
+  "stderr": ""
+}
+```
+
+This is the supported integration surface for shell scripts, CI jobs and AI agents that
+need to inspect results without parsing human tables or ANSI colors.
+
 ### `powerup install`
 
 Validates the source, copies it to `~/.powerup/powerups/<name>`, and refuses to replace
@@ -417,7 +451,7 @@ It exposes four concrete surfaces:
 | Surface | What it provides |
 | --- | --- |
 | `tools/list` | `powerup` management tool plus one tool per powerup |
-| `tools/call` | management actions `list`, `show`, `run`, or a direct per-powerup call |
+| `tools/call` | management actions `list`, `show`, `run`, `validate`, or a direct per-powerup call |
 | `resources/list`, `resources/read` | every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
 | `prompts/list`, `prompts/get` | every powerup as a prompt, with an optional `task` argument |
 
@@ -433,6 +467,7 @@ The management tool still accepts the original shape:
 | `list` | none | `powerups` array and `problems` array |
 | `show` | `name` | manifest fields, inputs, command, docs, paths and scope |
 | `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success |
+| `validate` | `name` (a directory or `powerup.yaml`) | valid flag, error/warning counts and structured issues |
 
 Example MCP client configuration:
 

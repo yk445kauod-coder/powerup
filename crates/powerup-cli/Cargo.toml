@@ -24,6 +24,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 powerup-core.workspace = true
 powerup-mcp.workspace = true
+serde_json.workspace = true
 serde_yaml.workspace = true
 
 [dev-dependencies]

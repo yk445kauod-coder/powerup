@@ -1,11 +1,29 @@
 use anyhow::Result;
 use powerup_core::model::value_to_string;
 use powerup_core::{InputSpec, LoadedPowerup, Store};
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
-pub fn run(store: &Store, name: &str, printer: Printer) -> Result<u8> {
+pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Result<u8> {
     let powerup = store.resolve(name)?;
+
+    if json_output {
+        util::print_json(&json!({
+            "name": powerup.name(),
+            "version": powerup.version(),
+            "description": powerup.description(),
+            "kind": powerup.manifest().kind.as_str(),
+            "source": source_label(store, &powerup),
+            "root": powerup.root().display().to_string(),
+            "manifestPath": powerup.manifest_path().display().to_string(),
+            "docPath": powerup.doc_path().display().to_string(),
+            "manifest": powerup.manifest(),
+            "documentation": powerup.doc(),
+        }))?;
+        return Ok(0);
+    }
 
     outln!(
         "{} {}",

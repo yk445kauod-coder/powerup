@@ -2,12 +2,43 @@ use std::path::Path;
 
 use anyhow::Result;
 use powerup_core::{Severity, validate_path};
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
-pub fn run(path: &Path, printer: Printer) -> Result<u8> {
+pub fn run(path: &Path, printer: Printer, json_output: bool) -> Result<u8> {
     let report = validate_path(path)?;
     let valid = report.is_valid();
+
+    if json_output {
+        let issues = report
+            .issues
+            .iter()
+            .map(|issue| {
+                json!({
+                    "severity": match issue.severity {
+                        Severity::Error => "error",
+                        Severity::Warning => "warning",
+                    },
+                    "message": issue.message,
+                    "file": issue.file.as_ref().map(|file| file.display().to_string()),
+                    "line": issue.line,
+                    "column": issue.column,
+                })
+            })
+            .collect::<Vec<_>>();
+        util::print_json(&json!({
+            "valid": valid,
+            "root": report.root.display().to_string(),
+            "manifestPath": report.manifest_path.display().to_string(),
+            "docPath": report.doc_path.display().to_string(),
+            "errors": report.error_count(),
+            "warnings": report.warning_count(),
+            "issues": issues,
+        }))?;
+        return Ok(if valid { 0 } else { 1 });
+    }
 
     let mark = if valid {
         printer.green("✓")

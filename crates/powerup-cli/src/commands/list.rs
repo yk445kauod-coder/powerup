@@ -1,10 +1,47 @@
 use anyhow::Result;
 use powerup_core::Store;
+use serde_json::json;
 
 use crate::style::Printer;
+use crate::util;
 
-pub fn run(store: &Store, printer: Printer) -> Result<u8> {
+pub fn run(store: &Store, printer: Printer, json_output: bool) -> Result<u8> {
     let discovery = store.discover()?;
+
+    if json_output {
+        let powerups = discovery
+            .powerups
+            .iter()
+            .map(|listed| {
+                json!({
+                    "name": listed.name(),
+                    "version": listed.version(),
+                    "description": listed.description(),
+                    "scope": listed.scope.label(),
+                    "kind": listed.powerup.manifest().kind.as_str(),
+                    "path": listed.path().display().to_string(),
+                    "tags": listed.powerup.tags(),
+                })
+            })
+            .collect::<Vec<_>>();
+        let problems = discovery
+            .problems
+            .iter()
+            .map(|problem| {
+                json!({
+                    "path": problem.path.display().to_string(),
+                    "scope": problem.scope.label(),
+                    "error": problem.error.to_string(),
+                })
+            })
+            .collect::<Vec<_>>();
+        util::print_json(&json!({
+            "cwd": store.paths().project_dir().display().to_string(),
+            "powerups": powerups,
+            "problems": problems,
+        }))?;
+        return Ok(0);
+    }
 
     if discovery.is_empty() {
         outln!(

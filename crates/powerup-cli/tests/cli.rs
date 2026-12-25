@@ -630,3 +630,168 @@ fn pack_creates_an_archive_that_installs_and_runs() {
         .success()
         .stdout(predicate::str::contains("Hello, pack!"));
 }
+
+#[test]
+fn json_list_returns_the_catalog_as_data() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    let output = sandbox.cmd().args(["--json", "list"]).output().unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["powerups"][0]["name"], "hello-powerup");
+    assert_eq!(value["powerups"][0]["scope"], "local");
+    assert_eq!(value["powerups"][0]["kind"], "executable");
+    assert_eq!(value["problems"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn json_show_returns_manifest_and_documentation() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "show", "hello-powerup"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["name"], "hello-powerup");
+    assert_eq!(value["manifest"]["inputs"][0]["name"], "who");
+    assert!(
+        value["documentation"]
+            .as_str()
+            .unwrap()
+            .contains("hello-powerup")
+    );
+}
+
+#[test]
+fn json_validate_reports_issues_and_exit_code() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("broken");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("powerup.yaml"), "name: [broken\n").unwrap();
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "validate", root.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["valid"], false);
+    assert!(value["errors"].as_u64().unwrap() > 0);
+    assert!(!value["issues"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn json_doctor_returns_structured_checks() {
+    let sandbox = Sandbox::new();
+    let output = sandbox.cmd().args(["--json", "doctor"]).output().unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["ok"], true);
+    assert!(!value["sections"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn json_is_rejected_for_commands_without_json_output() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args(["--json", "export", "skill", "hello-powerup"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains(
+            "--json is supported by new, list, show, run, validate, pack, install and doctor",
+        ));
+}
+
+#[test]
+fn json_run_captures_stdout_and_exit_code() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "run", "hello-powerup", "--input", "who=agent"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["name"], "hello-powerup");
+    assert_eq!(value["success"], true);
+    assert_eq!(value["exitCode"], 0);
+    assert_eq!(value["stdout"], "Hello, agent!\n");
+    assert_eq!(value["stderr"], "");
+}
+
+#[test]
+fn json_run_keeps_the_powerup_exit_code() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "fails", "sh -c \"exit 7\"", NO_INPUTS);
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "run", "fails"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(7));
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["success"], false);
+    assert_eq!(value["exitCode"], 7);
+}
+
+#[test]
+fn json_pack_and_install_return_structured_outcomes() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+
+    let output = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let packed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(packed["name"], "hello-powerup");
+    assert_eq!(packed["path"], archive.display().to_string());
+    assert!(packed["files"].as_u64().unwrap() >= 2);
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "install", archive.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let installed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(installed["name"], "hello-powerup");
+    assert_eq!(installed["kind"], "executable");
+    assert_eq!(installed["replaced"], false);
+    assert_eq!(installed["skill"], false);
+}
+
+#[test]
+fn json_new_reports_the_scaffolded_files() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .cmd()
+        .args(["--json", "new", "agent-kit", "--skill"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["name"], "agent-kit");
+    assert_eq!(value["kind"], "skill");
+    assert_eq!(value["files"].as_array().unwrap().len(), 2);
+    assert!(sandbox.project().join("agent-kit/POWERUP.md").is_file());
+}

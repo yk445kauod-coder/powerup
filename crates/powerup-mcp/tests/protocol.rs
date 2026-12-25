@@ -157,7 +157,7 @@ async fn ping_and_tools_list_work() {
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["action"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["action"]["enum"],
-        json!(["list", "show", "run"])
+        json!(["list", "show", "run", "validate"])
     );
 }
 
@@ -614,4 +614,38 @@ async fn a_skill_tool_returns_instructions_instead_of_running() {
     assert_eq!(payload["kind"], "skill");
     assert_eq!(payload["command"], Value::Null);
     assert!(payload["doc"].as_str().unwrap().contains("Read the diff."));
+}
+
+#[tokio::test]
+async fn validates_a_powerup_path() {
+    let sandbox = Sandbox::new();
+    let root = write_powerup(&sandbox, "check-me", "echo ok", "  []\n");
+    let server = sandbox.server();
+
+    let response = respond(
+        &server,
+        &call_message(
+            40,
+            json!({ "action": "validate", "name": root.display().to_string() }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert_eq!(payload["valid"], true);
+    assert_eq!(payload["errors"], 0);
+
+    fs::write(root.join("powerup.yaml"), "name: [broken\n").unwrap();
+    let response = respond(
+        &server,
+        &call_message(
+            41,
+            json!({ "action": "validate", "name": root.display().to_string() }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(is_error);
+    assert_eq!(payload["valid"], false);
+    assert!(payload["errors"].as_u64().unwrap() > 0);
 }
