@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 
 const ABOUT: &str = "Create, validate, share and run reusable powerups";
-const LONG_ABOUT: &str = "Powerup is a small, self-contained unit that people and AI agents can inspect, validate and run. Executable powerups run a command; skill powerups carry Agent Skills compatible instructions, scripts and references.";
+const LONG_ABOUT: &str = "Powerup is a small, self-contained unit that people and AI agents can inspect, validate and run. Executable powerups run a command; flow powerups compose commands and other powerups with captured state; skill powerups carry Agent Skills compatible instructions, scripts and references.";
 const AFTER_HELP: &str = "Examples:
   powerup new hello-powerup
+  powerup new hello-flow --flow
   powerup validate hello-powerup
   powerup test hello-powerup
   powerup run hello-powerup --input who=Rust
+  powerup run hello-flow
   powerup install ./hello-powerup
   powerup pack hello-powerup
   powerup verify ./hello-powerup-0.1.0.powerup.tar.gz
@@ -56,8 +58,12 @@ pub enum Command {
         name: String,
 
         /// Create an instruction-only skill powerup instead of an executable
-        #[arg(long)]
+        #[arg(long, conflicts_with = "flow")]
         skill: bool,
+
+        /// Create a multi-step flow powerup instead of a single command
+        #[arg(long, conflicts_with = "skill")]
+        flow: bool,
 
         /// Catalog category such as engineering, security or writing
         #[arg(long)]
@@ -265,6 +271,7 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum KindArg {
     Executable,
+    Flow,
     Skill,
 }
 
@@ -272,6 +279,7 @@ impl KindArg {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Executable => "executable",
+            Self::Flow => "flow",
             Self::Skill => "skill",
         }
     }

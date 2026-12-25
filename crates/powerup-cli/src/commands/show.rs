@@ -62,11 +62,43 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
     field(
         printer,
         "Command",
-        powerup
-            .manifest()
-            .run_command()
-            .unwrap_or("(none: instruction-only skill)"),
+        if powerup.manifest().is_flow() {
+            "(flow: see steps)"
+        } else {
+            powerup
+                .manifest()
+                .run_command()
+                .unwrap_or("(none: instruction-only skill)")
+        },
     );
+    if let Some(flow) = &powerup.manifest().flow {
+        field(printer, "Steps", flow.steps.len());
+        for step in &flow.steps {
+            let target = step
+                .powerup
+                .as_deref()
+                .map(|name| format!("powerup {name}"))
+                .or_else(|| {
+                    step.command
+                        .as_deref()
+                        .map(|command| format!("command {command}"))
+                })
+                .unwrap_or_else(|| "(missing)".to_owned());
+            outln!(
+                "    {}  {}{}",
+                printer.accent(&step.id),
+                target,
+                if step.description.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {}", printer.dim(&step.description))
+                }
+            );
+        }
+        if !flow.output.is_empty() {
+            field(printer, "Output", &flow.output);
+        }
+    }
     if powerup.manifest().sandbox {
         let backend = powerup_core::sandbox_backend();
         field(

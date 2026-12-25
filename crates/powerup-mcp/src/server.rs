@@ -4,7 +4,7 @@ use anyhow::Context;
 use powerup_core::model::value_to_string;
 use powerup_core::{
     InputKind, InputValues, LoadedPowerup, Paths, PowerupDoc, RunOptions, RunOutcome, Store,
-    run_powerup, run_tests,
+    run_flow, run_powerup, run_tests_with_store,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
@@ -166,6 +166,16 @@ impl Server {
             Ok(inputs) => inputs,
             Err(message) => return Ok(tool_error(&message)),
         };
+        if powerup.manifest().is_flow() {
+            let store = Store::new(self.paths.clone());
+            return match run_flow(&powerup, RunOptions::captured(inputs), Some(&store)).await {
+                Ok(outcome) => {
+                    let success = outcome.success;
+                    Ok(tool_result(&flow_payload(&powerup, &outcome), !success))
+                }
+                Err(error) => Ok(tool_error(&error.to_string())),
+            };
+        }
         match run_powerup(&powerup, RunOptions::captured(inputs)).await {
             Ok(outcome) => Ok(tool_result(&run_payload(&powerup, outcome), false)),
             Err(error) => Ok(tool_error(&error.to_string())),
@@ -353,6 +363,14 @@ impl Server {
             "run" => {
                 let powerup = self.resolve(required_name(arguments, "run")?)?;
                 let inputs = parse_inputs(arguments.get("inputs"))?;
+                if powerup.manifest().is_flow() {
+                    let store = Store::new(self.paths.clone());
+                    let outcome = run_flow(&powerup, RunOptions::captured(inputs), Some(&store))
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    let success = outcome.success;
+                    return Ok((flow_payload(&powerup, &outcome), !success));
+                }
                 let outcome = run_powerup(&powerup, RunOptions::captured(inputs))
                     .await
                     .map_err(|error| error.to_string())?;
@@ -361,7 +379,8 @@ impl Server {
             }
             "test" => {
                 let powerup = self.resolve(required_name(arguments, "test")?)?;
-                let results = run_tests(&powerup)
+                let store = Store::new(self.paths.clone());
+                let results = run_tests_with_store(&powerup, Some(&store))
                     .await
                     .map_err(|error| error.to_string())?;
                 let passed = results.iter().filter(|result| result.passed).count();
@@ -523,7 +542,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
             "title": "Powerup",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run`, `test`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
+        "instructions": "Every powerup is exposed as its own tool; executable powerups run, flows return ordered step results and a final output, and skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run`, `test`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
     })
 }
 
@@ -531,7 +550,7 @@ fn tool_descriptor() -> Value {
     json!({
         "name": "powerup",
         "title": "Powerup",
-        "description": "List, inspect, validate, test, verify or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `test` (run declarative tests/*.yaml scenarios), `validate` (check a directory or powerup.yaml and return structured issues), `verify` (check a pack against its .sha256 sidecar or a supplied checksum).",
+        "description": "List, inspect, validate, test, verify or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs, flow steps and POWERUP.md for a name or path), `run` (execute a command or flow with inputs and return output, stderr and exit code), `test` (run declarative tests/*.yaml scenarios), `validate` (check a directory or powerup.yaml and return structured issues), `verify` (check a pack against its .sha256 sidecar or a supplied checksum).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -635,6 +654,29 @@ fn default_json(kind: InputKind, text: &str) -> Value {
         InputKind::Boolean => json!(text == "true"),
         InputKind::String => json!(text),
     }
+}
+
+fn flow_payload(powerup: &LoadedPowerup, outcome: &powerup_core::FlowOutcome) -> Value {
+    json!({
+        "name": powerup.name(),
+        "version": powerup.version(),
+        "kind": "flow",
+        "success": outcome.success,
+        "exitCode": outcome.exit_code(),
+        "output": outcome.output,
+        "steps": outcome.steps.iter().map(|step| json!({
+            "id": step.id,
+            "kind": step.kind,
+            "description": step.description,
+            "command": step.command,
+            "success": step.success,
+            "skipped": step.skipped,
+            "exitCode": step.exit_code,
+            "stdout": step.stdout,
+            "stderr": step.stderr,
+            "error": step.error,
+        })).collect::<Vec<_>>(),
+    })
 }
 
 fn run_payload(powerup: &LoadedPowerup, outcome: RunOutcome) -> Value {
@@ -755,6 +797,7 @@ fn show_payload(paths: &Paths, powerup: &LoadedPowerup) -> Value {
         "inputs": inputs,
         "kind": powerup.manifest().kind.as_str(),
         "command": powerup.manifest().run_command(),
+        "flow": powerup.manifest().flow,
         "env": powerup.manifest().run.as_ref().map(|run| &run.env),
         "timeoutSeconds": powerup.manifest().run.as_ref().and_then(|run| run.timeout_seconds),
         "sandbox": powerup.manifest().sandbox,

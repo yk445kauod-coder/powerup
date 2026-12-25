@@ -452,3 +452,105 @@ fn rejects_parent_directory_permission_paths() {
     assert!(!report.is_valid());
     assert!(messages(&report).contains("must not contain `..`"));
 }
+
+#[test]
+fn accepts_a_valid_flow() {
+    let yaml = r#"
+name: report-flow
+version: 0.1.0
+description: Build a report
+kind: flow
+inputs:
+  - name: who
+    default: world
+flow:
+  steps:
+    - id: greet
+      command: "printf 'hello {{who}}'"
+    - id: shout
+      when: "{{steps.greet.stdout}} contains hello"
+      command: "printf '{{steps.greet.stdout}}!'"
+  output: "{{steps.shout.stdout}}"
+"#;
+    let report = validate(yaml, "# report-flow\n");
+    assert!(report.is_valid(), "{}", messages(&report));
+}
+
+#[test]
+fn rejects_a_flow_without_the_flow_kind() {
+    let yaml = r#"
+name: report-flow
+version: 0.1.0
+description: Build a report
+flow:
+  steps:
+    - id: greet
+      command: "printf hi"
+"#;
+    let report = validate(yaml, "# report-flow\n");
+    assert!(messages(&report).contains("flow requires `kind: flow`"));
+}
+
+#[test]
+fn rejects_duplicate_step_ids_and_ambiguous_steps() {
+    let yaml = r#"
+name: report-flow
+version: 0.1.0
+description: Build a report
+kind: flow
+flow:
+  steps:
+    - id: same
+      command: "printf one"
+    - id: same
+      command: "printf two"
+      powerup: child
+"#;
+    let report = validate(yaml, "# report-flow\n");
+    let text = messages(&report);
+    assert!(text.contains("duplicate flow step id `same`"), "{text}");
+    assert!(text.contains("either `powerup` or `command`"), "{text}");
+}
+
+#[test]
+fn rejects_unknown_flow_placeholders() {
+    let yaml = r#"
+name: report-flow
+version: 0.1.0
+description: Build a report
+kind: flow
+flow:
+  steps:
+    - id: greet
+      command: "printf '{{steps.later.stdout}}'"
+  output: "{{nope}}"
+"#;
+    let report = validate(yaml, "# report-flow\n");
+    let text = messages(&report);
+    assert!(text.contains("steps.later.stdout"), "{text}");
+    assert!(text.contains("`{{nope}}`"), "{text}");
+}
+
+#[test]
+fn rejects_flow_step_commands_outside_permissions() {
+    let yaml = r#"
+name: report-flow
+version: 0.1.0
+description: Build a report
+kind: flow
+sandbox: true
+permissions:
+  commands:
+    - echo
+flow:
+  steps:
+    - id: greet
+      command: "rm -rf /"
+"#;
+    let report = validate(yaml, "# report-flow\n");
+    assert!(
+        messages(&report).contains("flow step `greet` command `rm` is not allowed"),
+        "{}",
+        messages(&report)
+    );
+}

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use powerup_core::{LoadedPowerup, Store, TestResult, run_tests};
+use powerup_core::{LoadedPowerup, Store, TestResult, run_tests_with_store};
 use serde_json::json;
 
 use crate::style::Printer;
@@ -9,7 +9,7 @@ use crate::util;
 
 pub async fn run(store: &Store, target: &str, printer: Printer, json_output: bool) -> Result<u8> {
     let powerup = resolve(store, target)?;
-    let results = run_tests(&powerup).await?;
+    let results = run_tests_with_store(&powerup, Some(store)).await?;
     let passed = results.iter().filter(|result| result.passed).count();
     let failed = results.len() - passed;
 

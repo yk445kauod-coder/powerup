@@ -6,6 +6,30 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+
+- `kind: flow` powerups compose ordered command and powerup steps. Each step can
+  read earlier output through `steps.<id>.stdout`, `stderr`, `output`,
+  `exit_code` and `success`, and can be skipped with a `when` condition.
+- Flow steps support child powerups by name or relative path, rendered child
+  inputs, `env`, `timeout_seconds`, `cwd`, `continue_on_error`, and nested flows
+  with a 32-level guard against cycles.
+- `powerup new <name> --flow` scaffolds a two-step flow with a passing test.
+- `powerup run` reports flow step results and the final `flow.output`; JSON output
+  includes `kind: "flow"`, `output` and the complete `steps` array.
+- MCP `run` and per-powerup tools return flow results; `powerup test` and the MCP
+  `test` action run flow tests too.
+- `examples/greeting-flow` demonstrates child composition, captured state, a
+  conditional step and a combined output.
+
+### Changed
+
+- Validation now checks flow step ids, step ambiguity, template references,
+  command/env/timeout rules and flow output templates.
+- README documents the flow format, conditions, state keys and CLI/MCP behaviour.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
+use crate::flow::run_flow;
 use crate::runner::{RunOptions, run_powerup};
+use crate::store::Store;
 use crate::validate::LoadedPowerup;
 
 /// One `tests/*.yaml` file.
@@ -125,6 +127,15 @@ pub fn load_tests(powerup: &LoadedPowerup) -> Result<Vec<TestCase>> {
 
 /// Runs one test case with captured output.
 pub async fn run_test(powerup: &LoadedPowerup, case: &TestCase) -> Result<TestResult> {
+    run_test_with_store(powerup, case, None).await
+}
+
+/// Runs one test case, resolving child powerups through the store when needed.
+pub async fn run_test_with_store(
+    powerup: &LoadedPowerup,
+    case: &TestCase,
+    store: Option<&Store>,
+) -> Result<TestResult> {
     if !powerup.manifest().is_executable() {
         return Err(Error::NotExecutable {
             name: powerup.name().to_owned(),
@@ -137,11 +148,26 @@ pub async fn run_test(powerup: &LoadedPowerup, case: &TestCase) -> Result<TestRe
         cwd: Some(powerup.root().to_path_buf()),
         sandbox: false,
     };
-    let outcome = run_powerup(powerup, options).await?;
-    let stdout = outcome.stdout.clone().unwrap_or_default();
-    let stderr = outcome.stderr.clone().unwrap_or_default();
+    let (stdout, stderr, exit_code) = if powerup.manifest().is_flow() {
+        let outcome = run_flow(powerup, options, store).await?;
+        let stderr = outcome
+            .steps
+            .iter()
+            .flat_map(|step| step.stderr.lines().chain(step.error.as_deref()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let exit_code = outcome.exit_code();
+        (outcome.output, stderr, Some(exit_code))
+    } else {
+        let outcome = run_powerup(powerup, options).await?;
+        (
+            outcome.stdout.clone().unwrap_or_default(),
+            outcome.stderr.clone().unwrap_or_default(),
+            outcome.exit_code(),
+        )
+    };
     let expected_code = case.spec.expect.exit_code.unwrap_or(0);
-    let actual_code = outcome.exit_code().unwrap_or(1);
+    let actual_code = exit_code.unwrap_or(1);
 
     let mut failures = Vec::new();
     if actual_code != expected_code {
@@ -164,7 +190,7 @@ pub async fn run_test(powerup: &LoadedPowerup, case: &TestCase) -> Result<TestRe
         name: case.spec.name_or(&case.path),
         path: case.path.clone(),
         passed: failures.is_empty(),
-        exit_code: outcome.exit_code(),
+        exit_code,
         stdout,
         stderr,
         failures,
@@ -173,10 +199,18 @@ pub async fn run_test(powerup: &LoadedPowerup, case: &TestCase) -> Result<TestRe
 
 /// Runs every test in a powerup.
 pub async fn run_tests(powerup: &LoadedPowerup) -> Result<Vec<TestResult>> {
+    run_tests_with_store(powerup, None).await
+}
+
+/// Runs every test in a powerup, resolving flow children through the store.
+pub async fn run_tests_with_store(
+    powerup: &LoadedPowerup,
+    store: Option<&Store>,
+) -> Result<Vec<TestResult>> {
     let cases = load_tests(powerup)?;
     let mut results = Vec::with_capacity(cases.len());
     for case in &cases {
-        results.push(run_test(powerup, case).await?);
+        results.push(run_test_with_store(powerup, case, store).await?);
     }
     Ok(results)
 }

@@ -1,0 +1,30 @@
+name: greeting-flow
+version: 0.1.0
+description: Compose a greeting from a child powerup and add an optional signature.
+author: Powerup examples
+tags:
+  - example
+  - flow
+  - composition
+inputs:
+  - name: who
+    type: string
+    default: world
+    description: The person or agent to greet.
+  - name: signature
+    type: string
+    default: ""
+    description: Optional signature line.
+kind: flow
+flow:
+  steps:
+    - id: greet
+      description: Run the child greeting powerup.
+      powerup: hello
+      inputs:
+        who: "{{who}}"
+    - id: sign
+      description: Add a signature only when one was supplied.
+      when: "{{signature}}"
+      command: "echo -- {{signature}}"
+  output: "{{steps.greet.stdout}}{{steps.sign.stdout}}"

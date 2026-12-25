@@ -139,6 +139,9 @@ pub enum Error {
     #[error("powerup `{name}` is instruction-only; it has no run.command to execute")]
     NotExecutable { name: String },
 
+    #[error("invalid flow: {message}")]
+    Flow { message: String },
+
     #[error("no test files found in `{dir}`; add tests/*.yaml")]
     TestsMissing { dir: PathBuf },
 

@@ -1,0 +1,5 @@
+name: default greeting
+expect:
+  exit_code: 0
+  stdout_contains:
+    - Hello, world!

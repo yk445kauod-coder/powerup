@@ -33,6 +33,9 @@ pub struct Manifest {
     /// and are consumed by agents without running anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunSpec>,
+    /// A multi-step workflow. Only valid with `kind: flow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<FlowSpec>,
     #[serde(default, skip_serializing_if = "PowerupKind::is_default")]
     pub kind: PowerupKind,
     /// Opt in to capability-gated execution.
@@ -77,12 +80,17 @@ impl Manifest {
         self.run.as_ref().map(|run| run.command.as_str())
     }
 
+    /// Returns whether the powerup can be executed, including flows.
     pub fn is_executable(&self) -> bool {
-        self.run.is_some()
+        self.run.is_some() || self.flow.is_some()
     }
 
     pub fn is_skill(&self) -> bool {
         self.kind == PowerupKind::Skill
+    }
+
+    pub fn is_flow(&self) -> bool {
+        self.kind == PowerupKind::Flow
     }
 }
 
@@ -95,6 +103,8 @@ pub enum PowerupKind {
     Executable,
     /// Instructions for an agent, optionally with scripts and references.
     Skill,
+    /// Runs a sequence of command and powerup steps.
+    Flow,
 }
 
 impl PowerupKind {
@@ -106,6 +116,7 @@ impl PowerupKind {
         match self {
             Self::Executable => "executable",
             Self::Skill => "skill",
+            Self::Flow => "flow",
         }
     }
 }
@@ -251,6 +262,48 @@ impl WorkingDirectory {
     pub const fn is_inherit(&self) -> bool {
         matches!(self, Self::Inherit)
     }
+}
+
+/// A multi-step workflow declared by `kind: flow`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct FlowSpec {
+    #[serde(default)]
+    pub steps: Vec<FlowStep>,
+    /// Optional final output template, rendered after the last step.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub output: String,
+}
+
+/// One step in a flow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct FlowStep {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Name or path of another powerup to run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub powerup: Option<String>,
+    /// Command template to run directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Inputs passed to a child powerup, rendered from flow state.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, String>,
+    /// Environment variables for a command step.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "WorkingDirectory::is_inherit")]
+    pub cwd: WorkingDirectory,
+    /// Run this step only when the condition is truthy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// Continue after a failed step. The flow still reports failure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continue_on_error: bool,
 }
 
 /// Converts a YAML scalar into the canonical string form used for substitution.

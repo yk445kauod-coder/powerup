@@ -19,9 +19,12 @@ A powerup is two files: `POWERUP.md` explains it in plain language, and `powerup
 describes it in a way machines can validate and execute. One format, two audiences,
 no build step and no server required.
 
-Powerups come in two kinds:
+Powerups come in three kinds:
 
 - **Executable** powerups declare a command template and run through `powerup run`.
+- **Flow** powerups run ordered command or powerup steps, pass each step's output to the
+  next, and skip steps with a condition. A flow is the composition layer: small
+  capabilities become a repeatable pipeline without a separate workflow server.
 - **Skill** powerups carry instructions, references and scripts for an agent. They use
   the same YAML frontmatter as an Agent Skills `SKILL.md`, so existing skills can be
   imported and exported without rewrites.
@@ -29,11 +32,18 @@ Powerups come in two kinds:
 ```sh
 powerup run examples/hello-powerup --input who=Rust
 # Hello, Rust!
+
+powerup run examples/greeting-flow --input who=Rust --input signature=Powerup
+# Hello, Rust!
+# -- Powerup
 ```
 
 ## Why Powerup?
 
 - **Small** — a powerup is one command plus declared inputs. There is no plugin runtime.
+- **Composable** — a flow chains commands and powerups, captures stdout as
+  `{{steps.<id>.stdout}}`, skips steps with `when`, and returns one output. Composition
+  stays declarative; there is no hidden scheduler.
 - **Honest** — `powerup validate` checks the manifest, the documentation and every
   placeholder before anything runs.
 - **For agents** — the MCP server exposes a management tool, one tool per powerup,
@@ -54,8 +64,8 @@ powerup run examples/hello-powerup --input who=Rust
 - **Bounded runtime** — a powerup can declare `run.env`, `run.timeout_seconds` and
   `run.cwd: powerup`, so agents get the variables they expect, scripts find their
   fixtures, and no command can hang forever.
-- **Testable** — executable powerups ship declarative `tests/*.yaml`; `powerup new`
-  scaffolds a passing test and `powerup test` runs the suite offline.
+- **Testable** — executable and flow powerups ship declarative `tests/*.yaml`;
+  `powerup new` scaffolds a passing test and `powerup test` runs the suite offline.
 - **Project ready** — `powerup integrate` adds a local `./powerups` catalog and a
   `powerup` entry to `.mcp.json` without touching unrelated servers.
 - **Integrated example** — `examples/wowdgits` packages the live wowdgits widget
@@ -150,6 +160,8 @@ Try the checked-in examples from the repository root:
 powerup validate examples/hello-powerup
 powerup run examples/hello-powerup
 powerup run examples/hello-powerup --input who=agent
+powerup run examples/greeting-flow --input who=Rust --input signature=Powerup
+powerup test examples/greeting-flow
 powerup show examples/code-review
 powerup show examples/wowdgits
 powerup run examples/sandboxed-hello  # Linux sandbox backend
@@ -161,6 +173,14 @@ Scaffold an instruction-only skill, then export it for an Agent Skills tool:
 ```sh
 powerup new review-helper --skill
 powerup export skill review-helper --output ./review-helper-skill
+```
+
+Scaffold a flow with two passing steps:
+
+```sh
+powerup new release-flow --flow
+powerup test release-flow
+powerup show release-flow
 ```
 
 Import an existing Agent Skills directory, or export a powerup as one:
@@ -259,8 +279,10 @@ run:
 | `tags` | no | unique, no whitespace, max 32 chars each |
 | `category` | no | catalog category; lowercase name, used by list/catalog/search |
 | `inputs` | no | list of input declarations |
-| `kind` | no | `executable` (default) or `skill` |
-| `run.command` | for executable | command template, non-empty; forbidden when `kind: skill` |
+| `kind` | no | `executable` (default), `flow` or `skill` |
+| `run.command` | for executable | command template, non-empty; forbidden for `kind: flow` and `kind: skill` |
+| `flow.steps` | for flow | ordered steps; each declares one `command` or `powerup` |
+| `flow.output` | no | output template rendered from inputs and `steps.<id>.*`; defaults to the last step's stdout |
 | `run.env` | no | extra environment variables rendered from inputs; keys must be valid and cannot start with `POWERUP_` |
 | `run.timeout_seconds` | no | integer from 1 to 86400; the process is killed when it expires |
 | `run.cwd` | no | `inherit` (default) or `powerup`; use `powerup` for commands that ship relative scripts and fixtures |
@@ -357,6 +379,72 @@ A command killed by a signal is reported and exits with code 1. A powerup that d
 `run.timeout_seconds` is killed after that many seconds and `powerup run` reports the
 timeout as an error.
 
+### Flows
+
+A flow is an ordered list of steps. A step runs a child powerup or a command, and
+later steps can read earlier output through `{{steps.<id>.stdout}}`,
+`{{steps.<id>.stderr}}`, `{{steps.<id>.output}}`, `{{steps.<id>.exit_code}}` and
+`{{steps.<id>.success}}`.
+
+```yaml
+name: greeting-flow
+version: 0.1.0
+description: Compose a greeting and add an optional signature
+kind: flow
+inputs:
+  - name: who
+    default: world
+  - name: signature
+    default: ""
+flow:
+  steps:
+    - id: greet
+      powerup: hello
+      inputs:
+        who: "{{who}}"
+    - id: sign
+      when: "{{signature}}"
+      command: "echo -- {{signature}}"
+  output: "{{steps.greet.stdout}}{{steps.sign.stdout}}"
+```
+
+| Step field | Required | Rules |
+| --- | --- | --- |
+| `id` | yes | unique within the flow; letter or `_`, then letters, digits, `_` or `-` |
+| `description` | no | shown by `powerup show` and in run results |
+| `powerup` | one of | child powerup name or path, resolved next to the flow first and then through the catalog |
+| `command` | one of | command template; same quoting, env and timeout rules as `run.command` |
+| `inputs` | for `powerup` | child input map rendered from flow state |
+| `env` | for `command` | environment map rendered from flow state; `POWERUP_*` is reserved |
+| `timeout_seconds` | no | 1 to 86400; applies to a command step |
+| `cwd` | no | `inherit` or `powerup`; applies to a command step |
+| `when` | no | skip the step when the condition is false |
+| `continue_on_error` | no | run later steps after a failure; the flow still reports failure |
+
+`when` supports a truthy rendered value and these operators:
+
+```yaml
+when: "{{format}} == csv"
+when: "{{format}} != json"
+when: "{{steps.extract.stdout}} contains Name"
+when: "{{path}} starts_with reports/"
+when: "{{path}} ends_with .md"
+```
+
+An empty string, `0`, `false`, `no` and `off` are false. A condition is evaluated
+before the step, using declared inputs and earlier steps only.
+
+Flow execution is sequential and visible:
+
+- each step captures stdout and stderr;
+- a non-zero step stops the flow unless `continue_on_error: true`;
+- the flow's exit code is the last non-zero step code, or `1` for a setup error;
+- `flow.output` is rendered after the last step; when omitted, the last step's
+  stdout is returned;
+- nested flows are allowed up to 32 levels, which stops accidental cycles.
+
+`powerup test` runs flows with the same assertions as commands.
+
 ### `POWERUP.md`
 
 `POWERUP.md` is required. It may start with Agent Skills compatible frontmatter:
@@ -405,7 +493,12 @@ code-review/
 - input names are unique and defaults/choices match their types,
 - required inputs do not declare defaults,
 - `run.command` is present for executable powerups, non-empty, tokenizes correctly and
-  uses only declared inputs; skill powerups must not define it,
+  uses only declared inputs; flow and skill powerups must not define it,
+- `flow.steps` is present for flow powerups, has unique ids, and every step declares
+  exactly one of `command` or `powerup`; templates may reference inputs and previous
+  step outputs only,
+- `flow.output` is a valid template over declared inputs and step outputs,
+- flow step commands obey `permissions.commands` when an allowlist is declared,
 - `run.env` keys are valid, do not use the reserved `POWERUP_` prefix, and their
   templates use only declared inputs,
 - `run.timeout_seconds`, when present, is between 1 and 86400,
@@ -420,9 +513,9 @@ Errors exit with code 1. Warnings are printed but exit with code 0.
 
 ### Declarative tests
 
-An executable powerup can ship `tests/*.yaml`. Each file runs the powerup with
-declared inputs and checks its result. This is how an agent verifies a capability
-before installing or trusting it.
+An executable or flow powerup can ship `tests/*.yaml`. Each file runs the powerup
+with declared inputs and checks its result. This is how an agent verifies a
+capability before installing or trusting it.
 
 ```yaml
 name: extracts the header and first row
@@ -458,13 +551,13 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 | Command | What it does |
 | --- | --- |
-| `powerup new <name> [--skill] [--category <category>]` | create `./<name>/POWERUP.md`, `powerup.yaml`, and a passing `tests/hello.yaml` for executable powerups |
+| `powerup new <name> [--skill\|--flow] [--category <category>]` | create `./<name>/POWERUP.md`, `powerup.yaml`, and a passing `tests/hello.yaml` for executable and flow powerups |
 | `powerup list [--category <c>] [--tag <t>] [--kind <k>]` | list local and installed powerups with health warnings |
-| `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
+| `powerup show <name>` | show metadata, inputs, command or flow steps, and `POWERUP.md` |
 | `powerup catalog [path] [--output <file>] [--markdown]` | validate and index a catalog tree, detecting duplicate names |
 | `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
 | `powerup test [path\|name]` | run declarative `tests/*.yaml` scenarios with input/output assertions |
-| `powerup run <name> [--input key=value] [--sandbox]` | run a powerup, optionally enforcing its permissions, and propagate its exit code |
+| `powerup run <name> [--input key=value] [--sandbox]` | run a command or flow, optionally enforcing its permissions, and propagate its exit code |
 | `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive and `.sha256` sidecar |
 | `powerup verify <pack> [--sha256 <hex>] [--public-key <hex>] [--require-signature]` | verify a checksum and optionally an Ed25519 signature |
 | `powerup search [query] [--category <c>] [--tag <t>] [--kind <k>] [--registry <url>]` | search the local catalog, or a remote registry |
@@ -483,13 +576,14 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 Creates a complete, valid executable powerup with a greeting command, a README-style
 `POWERUP.md`, a passing `tests/hello.yaml`, and no placeholders or TODOs. Pass `--skill`
 to create an instruction-only skill with Agent Skills frontmatter and no `run` command.
-Pass `--category engineering` to write the catalog category. Refuses to overwrite an
-existing folder.
+Pass `--flow` to create a two-step flow with a passing test and no `run` command.
+Pass `--category engineering` to write the catalog category. `--skill` and `--flow`
+are mutually exclusive. Refuses to overwrite an existing folder.
 
 ### `powerup list`
 
 Prints `NAME`, `VERSION`, `CATEGORY`, `SOURCE` (`local` or `installed`), `KIND`
-(`executable` or `skill`) and `DESCRIPTION`. Scans `./powerups` recursively, so
+(`executable`, `flow` or `skill`) and `DESCRIPTION`. Scans `./powerups` recursively, so
 category folders are discovered. Filter with `--category`, `--tag` and `--kind`.
 Invalid powerups are reported as warnings on stderr and do not hide valid ones.
 
@@ -520,7 +614,7 @@ library.
 ### `powerup show`
 
 Accepts a name or a path. Shows the source, author, tags, inputs (with defaults and
-choices), the command and the full documentation.
+choices), the command or flow steps, and the full documentation.
 
 ### `powerup validate`
 
@@ -532,8 +626,8 @@ powerup validate examples/hello-powerup/powerup.yaml
 
 ### `powerup test`
 
-Runs the declarative tests in `tests/` against an executable powerup. This is the
-verification step an agent should run after creating or updating a capability.
+Runs the declarative tests in `tests/` against an executable or flow powerup. This is
+the verification step an agent should run after creating or updating a capability.
 
 ```sh
 powerup test ./my-powerup
@@ -551,11 +645,14 @@ powerup run hello-powerup -i who=Rust -i loud=true
 
 `--input` is repeatable. Values may contain `=`; a duplicate key is an error.
 Unknown or missing inputs produce a clear error before the command starts.
+For a flow, `powerup run` prints one line per step and the final `flow.output`; JSON
+output includes `kind: "flow"`, `output` and the full `steps` array.
 
 ### `powerup pack`
 
 Creates a gzip-compressed tar archive containing `powerup.yaml`, `POWERUP.md` and every
-supporting `scripts/`, `references/`, `assets/`, `tests/` or `fixtures/` file. The default output is
+supporting file, including `scripts/`, `references/`, `assets/`, `tests/`, `fixtures/`
+and child powerup directories used by a flow. The default output is
 `./<name>-<version>.powerup.tar.gz`.
 
 ```sh
@@ -697,7 +794,8 @@ powerup --json integrate .
 powerup --json doctor
 ```
 
-A JSON `run` captures the child process instead of streaming it:
+A JSON `run` captures the child process instead of streaming it (flows return
+`kind: "flow"`, `output` and `steps` instead of a single command):
 
 ```json
 {
@@ -788,17 +886,18 @@ It exposes four concrete surfaces:
 | `prompts/list`, `prompts/get` | every powerup as a prompt, with an optional `task` argument |
 
 Per-powerup tool schemas are generated from `powerup.yaml`: input names, types, defaults,
-choices and `required` all become JSON Schema. A skill powerup's tool returns its
-instructions instead of executing a command; the same instructions are available as a
-prompt and a resource.
+choices and `required` all become JSON Schema. An executable powerup's tool runs its
+command, a flow's tool runs its steps, and a skill powerup's tool returns its
+instructions; the same instructions are available as a prompt and a resource.
 
 The management tool still accepts the original shape:
 
 | Action | Arguments | Result |
 | --- | --- | --- |
 | `list` | none | `powerups` array and `problems` array |
-| `show` | `name` | manifest fields, inputs, command, docs, paths, scope, sandbox backend and permissions |
-| `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success; sandboxed manifests are enforced |
+| `show` | `name` | manifest fields, inputs, command or flow, docs, paths, scope, sandbox backend and permissions |
+| `run` | `name`, optional `inputs` | command result, or flow steps and output; sandboxed manifests are enforced |
+| `test` | `name` | passed/failed counts and per-test output |
 | `validate` | `name` (a directory or `powerup.yaml`) | valid flag, error/warning counts and structured issues |
 | `verify` | `name` (an archive), optional `checksum` | verified flag, digest and sidecar path |
 
@@ -895,7 +994,7 @@ return and argument shape.
 powerup/
 ├── Cargo.toml
 ├── crates/
-│   ├── powerup-core/      # parse, validate, pack, store, execute, registry
+│   ├── powerup-core/      # parse, validate, pack, store, execute, flows, registry
 │   ├── powerup-cli/       # the `powerup` binary
 │   ├── powerup-macros/    # the #[powerup] attribute macro
 │   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts
@@ -906,6 +1005,7 @@ powerup/
 │   └── <category>/<name>/
 ├── examples/
 │   ├── hello-powerup/      # executable
+│   ├── greeting-flow/      # flow with a child powerup
 │   ├── code-review/        # skill with scripts and references
 │   ├── writing-review/     # skill
 │   ├── design-review/      # skill

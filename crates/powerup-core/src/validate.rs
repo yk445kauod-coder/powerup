@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,7 +6,9 @@ use semver::Version;
 
 use crate::doc::PowerupDoc;
 use crate::error::{Error, Result};
-use crate::model::{DOC_FILE, InputSpec, MANIFEST_FILE, Manifest, PowerupKind, value_to_string};
+use crate::model::{
+    DOC_FILE, FlowSpec, InputSpec, MANIFEST_FILE, Manifest, PowerupKind, value_to_string,
+};
 use crate::template::{TemplateError, extract_placeholders, split_command};
 
 /// Maximum length of a powerup name or input name.
@@ -601,18 +604,33 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
         }
     }
 
-    match (&manifest.run, manifest.kind) {
-        (Some(_), PowerupKind::Skill) => {
+    match (&manifest.run, &manifest.flow, manifest.kind) {
+        (Some(_), Some(_), _) => {
+            error("a powerup cannot define both run and flow; keep one execution mode".to_owned());
+        }
+        (Some(_), None, PowerupKind::Skill) => {
             error(
                 "kind: skill cannot also define run; remove run or use an executable powerup"
                     .to_owned(),
             );
         }
-        (None, PowerupKind::Executable) => {
+        (None, Some(_), PowerupKind::Skill) => {
+            error("kind: skill cannot define flow; use kind: flow or remove flow".to_owned());
+        }
+        (None, None, PowerupKind::Executable) => {
             error(
-                "run.command is required for executable powerups; add run.command or set kind: skill"
+                "run.command is required for executable powerups; add run.command, use kind: flow, or set kind: skill"
                     .to_owned(),
             );
+        }
+        (Some(_), None, PowerupKind::Flow) => {
+            error("kind: flow cannot also define run; put commands in flow.steps".to_owned());
+        }
+        (None, None, PowerupKind::Flow) => {
+            error("kind: flow requires flow.steps; add at least one step".to_owned());
+        }
+        (None, Some(_), PowerupKind::Executable) => {
+            error("flow requires `kind: flow`; add `kind: flow` to the manifest".to_owned());
         }
         _ => {}
     }
@@ -693,6 +711,8 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
             }
         }
     }
+
+    drop(error);
 
     if let Some(permissions) = &manifest.permissions {
         if !manifest.sandbox {
@@ -779,6 +799,30 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
         }
     }
 
+    if let Some(flow) = &manifest.flow {
+        if let Some(permissions) = &manifest.permissions
+            && !permissions.commands.is_empty()
+            && !permissions.commands.iter().any(|allowed| allowed == "*")
+        {
+            for step in &flow.steps {
+                if let Some(command) = &step.command
+                    && let Ok(parts) = split_command(command)
+                    && let Some(program) = parts.first()
+                    && !command_is_allowed(program, &permissions.commands)
+                {
+                    issues.push(
+                        ValidationIssue::error(format!(
+                            "flow step `{}` command `{program}` is not allowed by permissions.commands; add `{program}` or `*`",
+                            step.id
+                        ))
+                        .at(manifest_path),
+                    );
+                }
+            }
+        }
+        flow_issues(manifest, flow, manifest_path, &mut issues);
+    }
+
     issues
 }
 
@@ -810,5 +854,168 @@ impl From<TemplateError> for Error {
         Self::Template {
             message: error.to_string(),
         }
+    }
+}
+
+fn flow_issues(
+    manifest: &Manifest,
+    flow: &FlowSpec,
+    manifest_path: &Path,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    let mut error = |message: String| {
+        issues.push(ValidationIssue::error(message).at(manifest_path));
+    };
+
+    if flow.steps.is_empty() {
+        error("flow.steps must contain at least one step".to_owned());
+        return;
+    }
+
+    let mut available: BTreeSet<String> = manifest
+        .inputs
+        .iter()
+        .map(|input| input.name.clone())
+        .collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+
+    for step in &flow.steps {
+        if let Err(reason) = validate_input_name(&step.id) {
+            error(format!("step id `{}` is invalid: {reason}", step.id));
+        }
+        if !seen.insert(step.id.clone()) {
+            error(format!("duplicate flow step id `{}`", step.id));
+        }
+
+        match (&step.powerup, &step.command) {
+            (Some(_), Some(_)) => error(format!(
+                "step `{}` must declare either `powerup` or `command`, not both",
+                step.id
+            )),
+            (None, None) => error(format!(
+                "step `{}` must declare either `powerup` or `command`",
+                step.id
+            )),
+            _ => {}
+        }
+
+        if let Some(condition) = &step.when {
+            if condition.trim().is_empty() {
+                error(format!("step `{}` has an empty `when` condition", step.id));
+            } else {
+                validate_flow_placeholders(
+                    condition,
+                    &available,
+                    &format!("step `{}` when", step.id),
+                    &mut error,
+                );
+            }
+        }
+
+        if let Some(target) = &step.powerup {
+            if target.trim().is_empty() {
+                error(format!("step `{}` powerup must not be empty", step.id));
+            }
+            if !step.env.is_empty() {
+                error(format!(
+                    "step `{}` uses `env`, which is only valid on command steps",
+                    step.id
+                ));
+            }
+            if step.timeout_seconds.is_some() || step.cwd != crate::model::WorkingDirectory::Inherit
+            {
+                error(format!(
+                    "step `{}` sets command options (`timeout_seconds`/`cwd`) on a powerup step; put them on the child powerup",
+                    step.id
+                ));
+            }
+            for (key, template) in &step.inputs {
+                validate_flow_placeholders(
+                    template,
+                    &available,
+                    &format!("step `{}` input `{key}`", step.id),
+                    &mut error,
+                );
+            }
+        }
+
+        if let Some(command) = &step.command {
+            if !step.inputs.is_empty() {
+                error(format!(
+                    "step `{}` uses `inputs`, which is only valid on powerup steps",
+                    step.id
+                ));
+            }
+            if command.trim().is_empty() {
+                error(format!("step `{}` command must not be empty", step.id));
+            } else {
+                if let Err(template_error) = split_command(command) {
+                    error(format!("step `{}` command {template_error}", step.id));
+                }
+                validate_flow_placeholders(
+                    command,
+                    &available,
+                    &format!("step `{}` command", step.id),
+                    &mut error,
+                );
+            }
+            if let Some(seconds) = step.timeout_seconds
+                && !(1..=86_400).contains(&seconds)
+            {
+                error(format!(
+                    "step `{}` timeout_seconds must be between 1 and 86400, found {seconds}",
+                    step.id
+                ));
+            }
+            for (key, value) in &step.env {
+                if !is_env_name(key) {
+                    error(format!(
+                        "step `{}` env key `{key}` is invalid; use letters, digits and underscores",
+                        step.id
+                    ));
+                    continue;
+                }
+                if key.to_ascii_uppercase().starts_with("POWERUP_") {
+                    error(format!(
+                        "step `{}` env key `{key}` is reserved; POWERUP_* variables are set by the runtime",
+                        step.id
+                    ));
+                }
+                validate_flow_placeholders(
+                    value,
+                    &available,
+                    &format!("step `{}` env `{key}`", step.id),
+                    &mut error,
+                );
+            }
+        }
+
+        for field in ["stdout", "stderr", "output", "exit_code", "success"] {
+            available.insert(format!("steps.{}.{}", step.id, field));
+        }
+    }
+
+    if !flow.output.trim().is_empty() {
+        validate_flow_placeholders(flow.output.trim(), &available, "flow.output", &mut error);
+    }
+}
+
+fn validate_flow_placeholders(
+    template: &str,
+    available: &BTreeSet<String>,
+    context: &str,
+    error: &mut impl FnMut(String),
+) {
+    match extract_placeholders(template) {
+        Ok(names) => {
+            for name in names {
+                if !available.contains(&name) {
+                    error(format!(
+                        "{context} references `{{{{{name}}}}}` but it is not an input or a previous step output"
+                    ));
+                }
+            }
+        }
+        Err(template_error) => error(format!("{context} {template_error}")),
     }
 }

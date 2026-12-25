@@ -85,6 +85,7 @@ pub fn write_manifest(root: &Path, name: &str, command: &str, inputs: Vec<InputS
         tags: Vec::new(),
         category: String::new(),
         inputs,
+        flow: None,
         run: Some(RunSpec {
             command: command.to_owned(),
             ..RunSpec::default()

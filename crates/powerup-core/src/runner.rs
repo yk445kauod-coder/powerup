@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use crate::error::{Error, Result};
-use crate::model::{Manifest, WorkingDirectory};
+use crate::model::{Manifest, RunSpec, WorkingDirectory};
 use crate::template::{render, render_value};
 use crate::validate::LoadedPowerup;
 
@@ -126,30 +126,46 @@ impl RunOutcome {
     }
 }
 
-/// Renders and executes a powerup.
+/// Renders and executes a powerup's declared `run` command.
 pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result<RunOutcome> {
     let values = resolve_inputs(powerup.manifest(), &options.inputs)?;
-    let command = powerup
+    let run = powerup
         .manifest()
-        .run_command()
+        .run
+        .as_ref()
         .ok_or_else(|| Error::NotExecutable {
             name: powerup.name().to_owned(),
         })?;
-    let args = render(command, &values)?;
+    run_spec(powerup, run, &values, &options).await
+}
+
+/// Renders and executes an explicit command specification with already-resolved values.
+///
+/// Flow steps use this to run command steps with the same environment, timeout,
+/// working-directory and sandbox semantics as a normal powerup command.
+pub async fn run_spec(
+    powerup: &LoadedPowerup,
+    spec: &RunSpec,
+    values: &InputValues,
+    options: &RunOptions,
+) -> Result<RunOutcome> {
+    let args = render(&spec.command, values)?;
     let Some((program, rest)) = args.split_first() else {
         return Err(Error::EmptyCommand);
     };
-    tracing::debug!(powerup = powerup.name(), command = ?args, "running powerup");
+    tracing::debug!(powerup = powerup.name(), command = ?args, "running command");
 
-    let direct = build_command(powerup, program, rest, &values, &options)?;
-    match execute_with_timeout(powerup, direct, options.capture).await {
+    let direct = build_command(powerup, spec, program, rest, values, options)?;
+    match execute_with_timeout(powerup, spec, direct, options.capture).await {
         Ok(mut outcome) => {
             outcome.command = args;
             Ok(outcome)
         }
         Err(error) => {
-            if let Some(fallback) = fallback_command(&error, &args, powerup, &values, &options) {
-                let mut outcome = execute_with_timeout(powerup, fallback?, options.capture).await?;
+            if let Some(fallback) = fallback_command(&error, &args, powerup, spec, values, options)
+            {
+                let mut outcome =
+                    execute_with_timeout(powerup, spec, fallback?, options.capture).await?;
                 outcome.command = args;
                 Ok(outcome)
             } else {
@@ -161,14 +177,11 @@ pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result
 
 async fn execute_with_timeout(
     powerup: &LoadedPowerup,
+    spec: &RunSpec,
     command: Command,
     capture: bool,
 ) -> Result<RunOutcome> {
-    let timeout = powerup
-        .manifest()
-        .run
-        .as_ref()
-        .and_then(|run| run.timeout_seconds);
+    let timeout = spec.timeout_seconds;
     let future = execute(command, capture);
     match timeout {
         Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), future)
@@ -183,6 +196,7 @@ async fn execute_with_timeout(
 
 fn build_command(
     powerup: &LoadedPowerup,
+    spec: &RunSpec,
     program: &str,
     args: &[String],
     values: &InputValues,
@@ -201,20 +215,14 @@ fn build_command(
         command.env(input_env_name(name), value);
     }
 
-    if let Some(run) = &powerup.manifest().run {
-        for (key, template) in &run.env {
-            command.env(key, render_value(template, values)?);
-        }
+    for (key, template) in &spec.env {
+        command.env(key, render_value(template, values)?);
     }
 
-    let cwd = options.cwd.clone().or_else(|| {
-        powerup
-            .manifest()
-            .run
-            .as_ref()
-            .filter(|run| run.cwd == WorkingDirectory::Powerup)
-            .map(|_| powerup.root().to_path_buf())
-    });
+    let cwd = options
+        .cwd
+        .clone()
+        .or_else(|| (spec.cwd == WorkingDirectory::Powerup).then(|| powerup.root().to_path_buf()));
     if let Some(cwd) = &cwd {
         command.current_dir(cwd);
     }
@@ -276,6 +284,7 @@ fn fallback_command(
     error: &Error,
     args: &[String],
     powerup: &LoadedPowerup,
+    spec: &RunSpec,
     values: &InputValues,
     options: &RunOptions,
 ) -> Option<Result<Command>> {
@@ -298,6 +307,7 @@ fn fallback_command(
         .join(" ");
     Some(build_command(
         powerup,
+        spec,
         "cmd",
         &["/C".to_owned(), joined],
         values,
@@ -310,6 +320,7 @@ fn fallback_command(
     _error: &Error,
     _args: &[String],
     _powerup: &LoadedPowerup,
+    _spec: &RunSpec,
     _values: &InputValues,
     _options: &RunOptions,
 ) -> Option<Result<Command>> {

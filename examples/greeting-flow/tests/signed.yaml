@@ -1,0 +1,9 @@
+name: signed greeting
+inputs:
+  who: Rust
+  signature: Powerup
+expect:
+  exit_code: 0
+  stdout_contains:
+    - Hello, Rust!
+    - -- Powerup

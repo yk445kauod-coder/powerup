@@ -1,0 +1,206 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fs;
+
+use powerup_core::{InputValues, LoadedPowerup, RunOptions, run_flow};
+use tempfile::TempDir;
+
+fn write_flow(root: &TempDir, body: &str) -> std::path::PathBuf {
+    let dir = root.path().join("flow");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("powerup.yaml"),
+        format!(
+            "name: flow\nversion: 0.1.0\ndescription: test flow\nkind: flow\ninputs:\n  - name: who\n    default: world\n  - name: mode\n    default: csv\n{body}"
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("POWERUP.md"), "# flow\n\nTest flow.\n").unwrap();
+    dir
+}
+
+#[cfg(unix)]
+fn failing_command(code: u8) -> String {
+    format!("sh -c 'exit {code}'")
+}
+
+#[cfg(windows)]
+fn failing_command(code: u8) -> String {
+    format!("cmd /C exit {code}")
+}
+
+fn captured(who: &str, mode: &str) -> RunOptions {
+    RunOptions::captured(InputValues::from([
+        ("who".to_owned(), who.to_owned()),
+        ("mode".to_owned(), mode.to_owned()),
+    ]))
+}
+
+#[tokio::test]
+async fn runs_steps_and_passes_captured_output_forward() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: first
+      command: "echo alpha"
+    - id: second
+      command: "echo {{steps.first.stdout}}-{{who}}"
+  output: "{{steps.second.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("Rust", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success);
+    assert!(outcome.output.contains("alpha"));
+    assert!(outcome.output.contains("-Rust"));
+    assert_eq!(outcome.steps.len(), 2);
+    assert!(outcome.steps.iter().all(|step| step.success));
+}
+
+#[tokio::test]
+async fn skips_a_step_when_its_condition_is_false() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: csv
+      when: "{{mode}} == csv"
+      command: "echo csv"
+    - id: always
+      command: "echo done"
+  output: "{{steps.csv.success}}|{{steps.always.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "json"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success);
+    assert!(outcome.steps[0].skipped);
+    assert!(outcome.output.starts_with("true|"));
+    assert!(outcome.output.contains("done"));
+}
+
+#[tokio::test]
+async fn a_failing_step_stops_the_flow_and_keeps_its_exit_code() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        &format!(
+            r#"flow:
+  steps:
+    - id: fail
+      command: "{}"
+    - id: never
+      command: "echo never"
+"#,
+            failing_command(7)
+        ),
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(!outcome.success);
+    assert_eq!(outcome.exit_code(), 7);
+    assert_eq!(outcome.steps.len(), 1);
+    assert!(!outcome.steps[0].success);
+}
+
+#[tokio::test]
+async fn continue_on_error_runs_later_steps_but_still_reports_failure() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        &format!(
+            r#"flow:
+  steps:
+    - id: fail
+      continue_on_error: true
+      command: "{}"
+    - id: later
+      command: "echo later"
+  output: "{{steps.later.stdout}}"
+"#,
+            failing_command(3)
+        ),
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(!outcome.success);
+    assert_eq!(outcome.steps.len(), 2);
+    assert!(outcome.steps[1].success);
+    assert!(outcome.output.contains("later"));
+}
+
+#[tokio::test]
+async fn a_step_can_run_a_child_powerup_by_relative_path() {
+    let root = TempDir::new().unwrap();
+    let child = root.path().join("child");
+    fs::create_dir_all(&child).unwrap();
+    fs::write(
+        child.join("powerup.yaml"),
+        "name: child\nversion: 0.1.0\ndescription: child\ninputs:\n  - name: who\n    required: true\nrun:\n  command: 'echo hello-{{who}}'\n",
+    )
+    .unwrap();
+    fs::write(child.join("POWERUP.md"), "# child\n\nChild.\n").unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: child
+      powerup: ../child
+      inputs:
+        who: "{{who}}"
+  output: "{{steps.child.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("Rust", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success);
+    assert!(outcome.output.contains("hello-Rust"));
+    assert_eq!(outcome.steps[0].kind, "powerup");
+}
+
+#[tokio::test]
+async fn stops_runaway_flow_nesting() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: child
+      powerup: ../child
+"#,
+    );
+    let child = root.path().join("child");
+    fs::create_dir_all(&child).unwrap();
+    fs::write(
+        child.join("powerup.yaml"),
+        "name: child\nversion: 0.1.0\ndescription: child\nkind: flow\nflow:\n  steps:\n    - id: parent\n      powerup: ../flow\n",
+    )
+    .unwrap();
+    fs::write(child.join("POWERUP.md"), "# child\n\nChild.\n").unwrap();
+
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+    assert!(!outcome.success);
+    let error = outcome.steps[0].error.as_deref().unwrap_or_default();
+    assert!(error.contains("maximum nesting depth"), "{error}");
+}

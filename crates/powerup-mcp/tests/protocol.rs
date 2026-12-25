@@ -695,3 +695,70 @@ async fn runs_declarative_tests_through_the_powerup_tool() {
     assert_eq!(payload["failed"], 0);
     assert_eq!(payload["tests"][0]["passed"], true);
 }
+
+fn write_flow(sandbox: &Sandbox, name: &str) -> PathBuf {
+    let root = sandbox.project().join("powerups").join(name);
+    fs::create_dir_all(root.join("tests")).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        format!(
+            "name: {name}\nversion: 0.1.0\ndescription: A greeting flow\nkind: flow\ninputs:\n  - name: who\n    default: world\nflow:\n  steps:\n    - id: greet\n      command: 'echo Hello, {{{{who}}}}!'\n    - id: banner\n      command: 'echo [{{{{steps.greet.stdout}}}}]'\n  output: '{{{{steps.banner.stdout}}}}'\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        format!("# {name}\n\nA greeting flow.\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/greeting.yaml"),
+        "name: greets\ninputs:\n  who: Rust\nexpect:\n  stdout_contains:\n    - Hello, Rust\n",
+    )
+    .unwrap();
+    root
+}
+
+#[tokio::test]
+async fn runs_flows_through_both_the_management_tool_and_the_powerup_tool() {
+    let sandbox = Sandbox::new();
+    write_flow(&sandbox, "greeting-flow");
+    let server = sandbox.server();
+
+    let response = respond(
+        &server,
+        &call_message(
+            1,
+            json!({ "action": "run", "name": "greeting-flow", "inputs": { "who": "Rust" } }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error, "{payload}");
+    assert_eq!(payload["kind"], "flow");
+    assert_eq!(payload["success"], true);
+    assert!(payload["output"].as_str().unwrap().contains("Hello, Rust!"));
+    assert_eq!(payload["steps"][0]["id"], "greet");
+
+    let response = respond(
+        &server,
+        &message(
+            2,
+            "tools/call",
+            json!({ "name": "greeting-flow", "arguments": { "who": "Rust" } }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error, "{payload}");
+    assert!(payload["output"].as_str().unwrap().contains("Hello, Rust!"));
+
+    let response = respond(
+        &server,
+        &call_message(3, json!({ "action": "test", "name": "greeting-flow" })),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error, "{payload}");
+    assert_eq!(payload["passed"], 1);
+}

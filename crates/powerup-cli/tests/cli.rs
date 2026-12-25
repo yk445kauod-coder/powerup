@@ -1423,3 +1423,99 @@ fn test_command_requires_a_tests_directory() {
         .code(1)
         .stderr(predicate::str::contains("no test files found"));
 }
+
+fn write_flow(sandbox: &Sandbox, name: &str) -> PathBuf {
+    let root = sandbox.project().join("powerups").join(name);
+    fs::create_dir_all(root.join("tests")).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        format!(
+            "name: {name}\nversion: 0.1.0\ndescription: A greeting flow\nkind: flow\ninputs:\n  - name: who\n    default: world\nflow:\n  steps:\n    - id: greet\n      command: 'echo Hello, {{{{who}}}}!'\n    - id: banner\n      when: '{{{{steps.greet.stdout}}}} contains Hello'\n      command: 'echo [{{{{steps.greet.stdout}}}}]'\n  output: '{{{{steps.banner.stdout}}}}'\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        format!("# {name}\n\nA greeting flow.\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/greeting.yaml"),
+        "name: greets\ninputs:\n  who: Rust\nexpect:\n  stdout_contains:\n    - Hello, Rust\n",
+    )
+    .unwrap();
+    root
+}
+
+#[test]
+fn run_executes_a_flow_and_passes_state_between_steps() {
+    let sandbox = Sandbox::new();
+    write_flow(&sandbox, "greeting-flow");
+
+    sandbox
+        .cmd()
+        .args(["run", "greeting-flow", "--input", "who=Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, Rust!"))
+        .stdout(predicate::str::contains("[Hello, Rust!"));
+
+    sandbox
+        .cmd()
+        .args(["--json", "run", "greeting-flow", "--input", "who=Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"kind\": \"flow\""))
+        .stdout(predicate::str::contains("\"id\": \"greet\""))
+        .stdout(predicate::str::contains("\"skipped\": false"));
+}
+
+#[test]
+fn test_command_runs_flow_tests() {
+    let sandbox = Sandbox::new();
+    write_flow(&sandbox, "greeting-flow");
+
+    sandbox
+        .cmd()
+        .args(["test", "greeting-flow"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed"));
+}
+
+#[test]
+fn new_flow_scaffolds_a_passing_flow() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["new", "hello-flow", "--flow"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("created hello-flow"));
+
+    let yaml = fs::read_to_string(sandbox.project().join("hello-flow/powerup.yaml")).unwrap();
+    assert!(yaml.contains("kind: flow"), "{yaml}");
+    assert!(yaml.contains("flow:"), "{yaml}");
+    assert!(!yaml.contains("run:"), "{yaml}");
+
+    sandbox
+        .cmd()
+        .args(["validate", "hello-flow"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["test", "hello-flow"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-flow"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Flow complete."));
+}

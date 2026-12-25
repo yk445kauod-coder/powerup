@@ -41,8 +41,9 @@ pub async fn run(cli: Cli) -> Result<u8> {
         Command::New {
             name,
             skill,
+            flow,
             category,
-        } => commands::new::run(&name, skill, category.as_deref(), printer, json),
+        } => commands::new::run(&name, skill, flow, category.as_deref(), printer, json),
         Command::List {
             category,
             tag,

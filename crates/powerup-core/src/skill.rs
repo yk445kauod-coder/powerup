@@ -202,6 +202,7 @@ fn manifest_from_frontmatter(frontmatter: &SkillFrontmatter) -> Manifest {
         tags,
         category: String::new(),
         inputs: Vec::new(),
+        flow: None,
         run: None,
         kind: PowerupKind::Skill,
         sandbox: false,

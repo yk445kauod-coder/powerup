@@ -2,7 +2,9 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use powerup_core::{Manifest, PowerupKind, RunSpec, SkillFrontmatter, validate_name};
+use powerup_core::{
+    FlowSpec, FlowStep, Manifest, PowerupKind, RunSpec, SkillFrontmatter, validate_name,
+};
 use serde_json::json;
 
 use crate::style::Printer;
@@ -11,6 +13,7 @@ use crate::util;
 pub fn run(
     name: &str,
     skill: bool,
+    flow: bool,
     category: Option<&str>,
     printer: Printer,
     json_output: bool,
@@ -37,6 +40,8 @@ pub fn run(
 
     let description = if skill {
         format!("Instructions for {name}")
+    } else if flow {
+        format!("A new flow called {name}")
     } else {
         format!("A new powerup called {name}")
     };
@@ -48,7 +53,24 @@ pub fn run(
         tags: Vec::new(),
         category: category.unwrap_or_default().to_owned(),
         inputs: Vec::new(),
-        run: if skill {
+        flow: flow.then(|| FlowSpec {
+            steps: vec![
+                FlowStep {
+                    id: "greet".to_owned(),
+                    description: "Print the first line.".to_owned(),
+                    command: Some(format!("echo Hello from {name}!")),
+                    ..FlowStep::default()
+                },
+                FlowStep {
+                    id: "finish".to_owned(),
+                    description: "Print the closing line.".to_owned(),
+                    command: Some("echo Flow complete.".to_owned()),
+                    ..FlowStep::default()
+                },
+            ],
+            output: "{{steps.greet.stdout}}{{steps.finish.stdout}}".to_owned(),
+        }),
+        run: if skill || flow {
             None
         } else {
             Some(RunSpec {
@@ -58,6 +80,8 @@ pub fn run(
         },
         kind: if skill {
             PowerupKind::Skill
+        } else if flow {
+            PowerupKind::Flow
         } else {
             PowerupKind::Executable
         },
@@ -70,6 +94,8 @@ pub fn run(
         .context("could not serialize the new powerup.yaml")?;
     let doc = if skill {
         skill_documentation(name, &description)?
+    } else if flow {
+        flow_documentation(name, &description)?
     } else {
         documentation(name, &description)?
     };
@@ -83,7 +109,13 @@ pub fn run(
         util::print_json(&json!({
             "name": name,
             "path": root.display().to_string(),
-            "kind": if skill { "skill" } else { "executable" },
+            "kind": if skill {
+                "skill"
+            } else if flow {
+                "flow"
+            } else {
+                "executable"
+            },
             "category": category,
             "files": {
                 "manifest": root.join("powerup.yaml").display().to_string(),
@@ -119,6 +151,12 @@ pub fn run(
     } else {
         outln!("        {}", printer.accent(format!("powerup test {name}")));
         outln!("        {}", printer.accent(format!("powerup run {name}")));
+        if flow {
+            outln!(
+                "        {}",
+                printer.accent(format!("powerup show {name}  # inspect steps"))
+            );
+        }
     }
 
     Ok(0)
@@ -183,6 +221,46 @@ powerup run {name}
 
 `powerup run {name}` looks in `./powerups` first and then `~/.powerup/powerups`. Use
 `powerup install .` to make this powerup available from any project.
+"#
+    ))
+}
+
+fn flow_documentation(name: &str, description: &str) -> Result<String> {
+    let frontmatter = SkillFrontmatter::new(name, description);
+    let yaml = serde_yaml::to_string(&frontmatter)
+        .context("could not serialize the POWERUP.md frontmatter")?;
+    Ok(format!(
+        r#"---
+{yaml}---
+
+# {name}
+
+{description}
+
+## What it does
+
+Runs two command steps in order and returns their combined output. Each step can
+read the output of earlier steps with `{{{{steps.<id>.stdout}}}}`.
+
+## Flow
+
+The scaffold has a `greet` step and a `finish` step. Edit `flow.steps` in
+`powerup.yaml` to add more steps, run child powerups with `powerup: <name>`, or
+skip a step with `when`.
+
+## Usage
+
+```sh
+powerup validate .
+powerup test .
+powerup run {name}
+powerup show {name}
+```
+
+## Notes
+
+A step may declare either `command` or `powerup`, never both. Use
+`continue_on_error: true` when a later step should still run after a failure.
 "#
     ))
 }
