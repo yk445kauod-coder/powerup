@@ -147,6 +147,15 @@ pub enum Error {
     #[error("cannot export a skill into its own source directory `{path}`")]
     SkillTargetInsideSource { path: PathBuf },
 
+    #[error("pack file `{path}` already exists; use `--force` to replace it")]
+    PackExists { path: PathBuf },
+
+    #[error("invalid powerup pack `{path}`: {reason}")]
+    PackInvalid { path: PathBuf, reason: String },
+
+    #[error("refusing to extract unsafe path from `{path}`: {reason}")]
+    UnsafeArchive { path: PathBuf, reason: String },
+
     #[error("could not start command `{program}`: {source}")]
     Spawn {
         program: String,

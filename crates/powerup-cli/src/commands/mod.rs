@@ -4,6 +4,7 @@ pub mod import;
 pub mod install;
 pub mod list;
 pub mod new;
+pub mod pack;
 pub mod run;
 pub mod show;
 pub mod validate;

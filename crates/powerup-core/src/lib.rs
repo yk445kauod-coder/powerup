@@ -7,6 +7,7 @@
 pub mod doc;
 pub mod error;
 pub mod model;
+pub mod pack;
 pub mod paths;
 pub mod registry;
 pub mod runner;

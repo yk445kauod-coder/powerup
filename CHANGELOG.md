@@ -6,6 +6,23 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- Portable `.powerup.tar.gz` packs: `powerup pack` bundles the manifest, docs and
+  supporting `scripts/`, `references/` and `assets/` trees.
+- `powerup install` accepts packs as well as directories.
+- Safe extraction with limits: bounded entry count and uncompressed size, plus
+  rejection of symlinks, hard links, absolute paths, `..` and duplicate entries.
+- `powerup new --skill` scaffolds an instruction-only skill with Agent Skills
+  frontmatter and no `run` command.
+
+### Changed
+
+- Pack archives are written atomically and validation runs before publishing.
+- README and CLI help document portable distribution and skill scaffolding.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
@@ -59,7 +76,8 @@ All notable changes to Powerup are documented here. The format follows
 - Working `examples/hello-powerup`.
 - Documentation for the format, CLI, MCP server, macro and security model.
 
-[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.2.0
 [0.1.1]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.1.1
 [0.1.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.1.0

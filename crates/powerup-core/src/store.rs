@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::error::{Error, Result};
 use crate::model::MANIFEST_FILE;
+use crate::pack;
 use crate::paths::Paths;
 use crate::validate::{LoadedPowerup, validate_name};
 
@@ -248,6 +249,72 @@ impl Store {
             target,
             replaced: existed,
         })
+    }
+
+    /// Extracts a `.powerup.tar.gz` pack into a staging directory, validates it,
+    /// then installs it with the same atomic path as a directory install.
+    pub fn install_archive(&self, archive: &Path, force: bool) -> Result<InstallOutcome> {
+        let powerups_dir = self.paths.user_powerups_dir();
+        fs::create_dir_all(&powerups_dir).map_err(|source| Error::CreateDir {
+            path: powerups_dir.clone(),
+            source,
+        })?;
+
+        let staging = unique_path(&powerups_dir, ".powerup-extract");
+        fs::create_dir(&staging).map_err(|source| Error::CreateDir {
+            path: staging.clone(),
+            source,
+        })?;
+        if let Err(error) = pack::extract(archive, &staging) {
+            remove_path_best_effort(&staging);
+            return Err(error);
+        }
+        let root = match pack_root(&staging) {
+            Ok(root) => root,
+            Err(error) => {
+                remove_path_best_effort(&staging);
+                return Err(error);
+            }
+        };
+        let result = self.install(&root, force);
+        remove_path_best_effort(&staging);
+        result
+    }
+}
+
+fn pack_root(staging: &Path) -> Result<PathBuf> {
+    if staging.join(MANIFEST_FILE).is_file() {
+        return Ok(staging.to_path_buf());
+    }
+    let mut candidates = Vec::new();
+    let entries = fs::read_dir(staging).map_err(|source| Error::Inspect {
+        path: staging.to_path_buf(),
+        source,
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|source| Error::Inspect {
+            path: staging.to_path_buf(),
+            source,
+        })?;
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() && path.join(MANIFEST_FILE).is_file() {
+            candidates.push(path);
+        }
+    }
+    match candidates.len() {
+        1 => candidates.pop().ok_or_else(|| Error::PackInvalid {
+            path: staging.to_path_buf(),
+            reason: "the archive does not contain a powerup".to_owned(),
+        }),
+        _ => Err(Error::PackInvalid {
+            path: staging.to_path_buf(),
+            reason:
+                "the archive must contain powerup.yaml at the root or in one top-level directory"
+                    .to_owned(),
+        }),
     }
 }
 

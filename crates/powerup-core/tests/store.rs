@@ -288,3 +288,41 @@ fn install_rejects_symbolic_links() {
     let error = store(&base, &project).install(&source, false).unwrap_err();
     assert!(matches!(error, Error::UnsupportedSymlink { .. }), "{error}");
 }
+
+#[test]
+fn installs_a_packed_archive() {
+    let dir = tempdir().unwrap();
+    let base = dir.path().join("home");
+    let project = dir.path().join("project");
+    let source = write_powerup(&dir.path().join("source"), "packed");
+    let archive = dir.path().join("packed.powerup.tar.gz");
+    powerup_core::pack::pack(&source, &archive, false).unwrap();
+
+    let outcome = store(&base, &project)
+        .install_archive(&archive, false)
+        .unwrap();
+    assert_eq!(outcome.name, "packed");
+    assert_eq!(
+        outcome.target,
+        base.join("powerups").join("packed").to_path_buf()
+    );
+    assert!(outcome.target.join("powerup.yaml").is_file());
+    assert!(outcome.target.join("POWERUP.md").is_file());
+}
+
+#[test]
+fn archive_install_requires_force_to_replace() {
+    let dir = tempdir().unwrap();
+    let base = dir.path().join("home");
+    let project = dir.path().join("project");
+    let source = write_powerup(&dir.path().join("source"), "packed");
+    let archive = dir.path().join("packed.powerup.tar.gz");
+    powerup_core::pack::pack(&source, &archive, false).unwrap();
+    let store = store(&base, &project);
+    store.install_archive(&archive, false).unwrap();
+
+    let error = store.install_archive(&archive, false).unwrap_err();
+    assert!(matches!(error, Error::InstallExists { .. }), "{error}");
+    let outcome = store.install_archive(&archive, true).unwrap();
+    assert!(outcome.replaced);
+}

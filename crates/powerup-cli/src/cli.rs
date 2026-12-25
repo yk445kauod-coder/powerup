@@ -9,6 +9,8 @@ const AFTER_HELP: &str = "Examples:
   powerup validate hello-powerup
   powerup run hello-powerup --input who=Rust
   powerup install ./hello-powerup
+  powerup pack hello-powerup
+  powerup install ./hello-powerup-0.1.0.powerup.tar.gz
   powerup import skill ./SKILL.md
   powerup export skill hello-powerup
   powerup mcp";
@@ -42,6 +44,10 @@ pub enum Command {
     New {
         /// Powerup name (lowercase letters, digits and hyphens)
         name: String,
+
+        /// Create an instruction-only skill powerup instead of an executable
+        #[arg(long)]
+        skill: bool,
     },
 
     /// List powerups from ./powerups and ~/.powerup/powerups
@@ -69,7 +75,21 @@ pub enum Command {
         input: Vec<String>,
     },
 
-    /// Install a powerup into ~/.powerup/powerups
+    /// Pack a powerup into a portable .powerup.tar.gz archive
+    Pack {
+        /// Powerup name or path
+        name: String,
+
+        /// Archive to create (defaults to ./<name>-<version>.powerup.tar.gz)
+        #[arg(short = 'o', long)]
+        output: Option<PathBuf>,
+
+        /// Replace an existing archive
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Install a powerup directory or .powerup.tar.gz pack into ~/.powerup/powerups
     Install {
         /// Powerup directory or powerup.yaml path
         path: PathBuf,

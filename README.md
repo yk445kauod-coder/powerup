@@ -71,7 +71,7 @@ Windows uses the built-in PowerShell downloader.
 Pin a release or choose another directory:
 
 ```sh
-POWERUP_VERSION=v0.2.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.3.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
@@ -110,6 +110,9 @@ powerup run .
 # 4. make it available from every project
 powerup install .
 powerup run hello-powerup
+
+# 5. share it as a portable archive
+powerup pack hello-powerup
 ```
 
 Try the checked-in examples from the repository root:
@@ -119,6 +122,13 @@ powerup validate examples/hello-powerup
 powerup run examples/hello-powerup
 powerup run examples/hello-powerup --input who=agent
 powerup show examples/code-review
+```
+
+Scaffold an instruction-only skill, then export it for an Agent Skills tool:
+
+```sh
+powerup new review-helper --skill
+powerup export skill review-helper --output ./review-helper-skill
 ```
 
 Import an existing Agent Skills directory, or export a powerup as one:
@@ -289,12 +299,13 @@ The `NO_COLOR` environment variable also disables ANSI colors.
 
 | Command | What it does |
 | --- | --- |
-| `powerup new <name>` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
+| `powerup new <name> [--skill]` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
 | `powerup list` | list local and installed powerups with health warnings |
 | `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
 | `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
 | `powerup run <name> [--input key=value]` | run a powerup and propagate its exit code |
-| `powerup install <path> [--force]` | copy a validated powerup into `~/.powerup/powerups` |
+| `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive |
+| `powerup install <path\|pack> [--force]` | install a validated directory or pack into `~/.powerup/powerups` |
 | `powerup import skill <path> [--output <dir>] [--force]` | import `SKILL.md` as a skill powerup |
 | `powerup export skill <name> [--output <dir>] [--force]` | export a powerup as a `SKILL.md` directory |
 | `powerup doctor` | check environment, folders and settings |
@@ -302,8 +313,10 @@ The `NO_COLOR` environment variable also disables ANSI colors.
 
 ### `powerup new`
 
-Creates a complete, valid powerup with a greeting command, a README-style
-`POWERUP.md` and no placeholders or TODOs. Refuses to overwrite an existing folder.
+Creates a complete, valid executable powerup with a greeting command, a README-style
+`POWERUP.md` and no placeholders or TODOs. Pass `--skill` to create an
+instruction-only skill with Agent Skills frontmatter and no `run` command. Refuses to
+overwrite an existing folder.
 
 ### `powerup list`
 
@@ -335,11 +348,35 @@ powerup run hello-powerup -i who=Rust -i loud=true
 `--input` is repeatable. Values may contain `=`; a duplicate key is an error.
 Unknown or missing inputs produce a clear error before the command starts.
 
+### `powerup pack`
+
+Creates a gzip-compressed tar archive containing `powerup.yaml`, `POWERUP.md` and every
+supporting `scripts/`, `references/` or `assets/` file. The default output is
+`./<name>-<version>.powerup.tar.gz`.
+
+```sh
+powerup pack code-review
+powerup pack code-review --output ./dist/code-review.powerup.tar.gz
+```
+
+Packing validates the powerup and refuses symlinks. The archive is written to a
+temporary file and renamed, so a failed pack never leaves a partial archive.
+
 ### `powerup install`
 
 Validates the source, copies it to `~/.powerup/powerups/<name>`, and refuses to replace
 an existing install unless `--force` is passed. The copy is staged and renamed, so a
 failed install does not leave a half-written powerup behind.
+
+`install` also accepts a `.powerup.tar.gz`, `.tar.gz`, `.tgz` or `.powerup` archive:
+
+```sh
+powerup install ./dist/code-review.powerup.tar.gz
+```
+
+Extraction rejects absolute paths, `..`, symlinks, hard links, duplicate entries and
+archives with more than 4096 entries or 128 MiB of uncompressed content. The extracted
+powerup is validated before it is moved into place.
 
 ### `powerup import skill`
 
@@ -490,7 +527,7 @@ return and argument shape.
 powerup/
 ├── Cargo.toml
 ├── crates/
-│   ├── powerup-core/      # parse, validate, store, template, execute, registry
+│   ├── powerup-core/      # parse, validate, pack, store, execute, registry
 │   ├── powerup-cli/       # the `powerup` binary
 │   ├── powerup-macros/    # the #[powerup] attribute macro
 │   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts

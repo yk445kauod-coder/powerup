@@ -563,3 +563,70 @@ fn export_skill_writes_a_skill_directory() {
     assert!(skill.contains("description: Says hello"));
     assert!(skill.contains("# hello-powerup"));
 }
+
+#[test]
+fn new_skill_scaffolds_an_instruction_only_powerup() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["new", "review-helper", "--skill"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("created review-helper"));
+
+    let root = sandbox.project().join("review-helper");
+    let yaml = fs::read_to_string(root.join("powerup.yaml")).unwrap();
+    assert!(yaml.contains("kind: skill"));
+    assert!(!yaml.contains("run:"));
+    let doc = fs::read_to_string(root.join("POWERUP.md")).unwrap();
+    assert!(doc.contains("## When to use"));
+    assert!(doc.contains("## Workflow"));
+
+    sandbox
+        .cmd()
+        .args(["validate", "review-helper"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["show", "review-helper"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("skill"));
+}
+
+#[test]
+fn pack_creates_an_archive_that_installs_and_runs() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("dist/hello.powerup.tar.gz");
+    fs::create_dir(sandbox.project().join("dist")).unwrap();
+
+    sandbox
+        .cmd()
+        .args([
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("packed hello-powerup"));
+
+    sandbox
+        .cmd()
+        .args(["install", archive.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("installed hello-powerup"));
+
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "--input", "who=pack"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, pack!"));
+}

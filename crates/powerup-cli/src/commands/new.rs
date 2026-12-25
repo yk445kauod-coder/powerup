@@ -6,7 +6,7 @@ use powerup_core::{Manifest, PowerupKind, RunSpec, SkillFrontmatter, validate_na
 
 use crate::style::Printer;
 
-pub fn run(name: &str, printer: Printer) -> Result<u8> {
+pub fn run(name: &str, skill: bool, printer: Printer) -> Result<u8> {
     if let Err(reason) = validate_name(name) {
         bail!("invalid powerup name `{name}`: {reason}");
     }
@@ -22,23 +22,40 @@ pub fn run(name: &str, printer: Printer) -> Result<u8> {
 
     fs::create_dir(&root).with_context(|| format!("could not create `{}`", root.display()))?;
 
+    let description = if skill {
+        format!("Instructions for {name}")
+    } else {
+        format!("A new powerup called {name}")
+    };
     let manifest = Manifest {
         name: name.to_owned(),
         version: "0.1.0".to_owned(),
-        description: format!("A new powerup called {name}"),
+        description: description.clone(),
         author: String::new(),
         tags: Vec::new(),
         inputs: Vec::new(),
-        run: Some(RunSpec {
-            command: format!("echo Hello from {name}!"),
-        }),
-        kind: PowerupKind::Executable,
+        run: if skill {
+            None
+        } else {
+            Some(RunSpec {
+                command: format!("echo Hello from {name}!"),
+            })
+        },
+        kind: if skill {
+            PowerupKind::Skill
+        } else {
+            PowerupKind::Executable
+        },
     };
 
     let yaml = manifest
         .to_yaml_string()
         .context("could not serialize the new powerup.yaml")?;
-    let doc = documentation(name, &manifest.description)?;
+    let doc = if skill {
+        skill_documentation(name, &description)?
+    } else {
+        documentation(name, &description)?
+    };
 
     if let Err(error) = write_files(&root, &yaml, &doc) {
         let _ = fs::remove_dir_all(&root);
@@ -61,7 +78,15 @@ pub fn run(name: &str, printer: Printer) -> Result<u8> {
         printer.bold("then:"),
         printer.accent("powerup validate .")
     );
-    outln!("        {}", printer.accent(format!("powerup run {name}")));
+    if skill {
+        outln!("        {}", printer.accent(format!("powerup show {name}")));
+        outln!(
+            "        {}",
+            printer.accent(format!("powerup export skill {name}"))
+        );
+    } else {
+        outln!("        {}", printer.accent(format!("powerup run {name}")));
+    }
 
     Ok(0)
 }
@@ -107,6 +132,46 @@ powerup run {name}
 
 `powerup run {name}` looks in `./powerups` first and then `~/.powerup/powerups`. Use
 `powerup install .` to make this powerup available from any project.
+"#
+    ))
+}
+
+fn skill_documentation(name: &str, description: &str) -> Result<String> {
+    let frontmatter = SkillFrontmatter::new(name, description);
+    let yaml = serde_yaml::to_string(&frontmatter)
+        .context("could not serialize the POWERUP.md frontmatter")?;
+    Ok(format!(
+        r#"---
+{yaml}---
+
+# {name}
+
+{description}
+
+## When to use
+
+Use this skill when the task matches the description above. Drop this directory into
+an Agent Skills aware tool, or run `powerup export skill {name}` to produce a
+`SKILL.md` directory.
+
+## Workflow
+
+1. Read the task and identify the concrete artifact or decision it needs.
+2. Follow the checklist below, using any supporting files in `references/`.
+3. Keep changes focused, explain trade-offs, and state assumptions explicitly.
+4. Return a short summary with the result and any follow-up work.
+
+## Checklist
+
+- Confirm the scope and success criteria before changing anything.
+- Prefer existing project conventions over new ones.
+- Call out risks, missing information and validation steps.
+- Do not invent facts; quote commands and files you actually inspected.
+
+## Supporting files
+
+Add reusable checklists to `references/` and automation to `scripts/`. Both
+directories are copied by `powerup export skill` and included in `powerup pack`.
 "#
     ))
 }

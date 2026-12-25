@@ -12,7 +12,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
     let printer = Printer::new(cli.no_color);
 
     match cli.command {
-        Command::New { name } => commands::new::run(&name, printer),
+        Command::New { name, skill } => commands::new::run(&name, skill, printer),
         Command::List => {
             let store = open_store()?;
             commands::list::run(&store, printer)
@@ -29,6 +29,14 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let inputs = util::parse_inputs(&input)?;
             let store = open_store()?;
             commands::run::run(&store, &name, inputs, printer).await
+        }
+        Command::Pack {
+            name,
+            output,
+            force,
+        } => {
+            let store = open_store()?;
+            commands::pack::run(&store, &name, output.as_deref(), force, printer)
         }
         Command::Install { path, force } => {
             let store = open_store()?;
