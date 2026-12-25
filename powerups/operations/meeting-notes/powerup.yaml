@@ -1,0 +1,11 @@
+name: meeting-notes
+version: 0.1.0
+description: Capture decisions, owners, deadlines, and open questions so a meeting produces action instead
+  of a transcript.
+author: Powerup Library
+category: operations
+tags:
+- operations
+- meetings
+- notes
+kind: skill

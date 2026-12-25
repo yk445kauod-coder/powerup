@@ -227,7 +227,7 @@ fn normalize_checksum(archive: &Path, value: &str) -> Result<String> {
     Ok(normalized)
 }
 
-fn sha256_file(path: &Path) -> Result<String> {
+pub fn sha256_file(path: &Path) -> Result<String> {
     let mut file = File::open(path).map_err(|source| Error::Read {
         path: path.to_path_buf(),
         source,

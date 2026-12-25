@@ -1,0 +1,12 @@
+name: security-program
+title: Security program
+description: A practical security loop from design to incident learning.
+powerups:
+- threat-model
+- security-review
+- secrets-hygiene
+- dependency-audit
+- incident-response
+- observability-review
+- postmortem
+- documentation

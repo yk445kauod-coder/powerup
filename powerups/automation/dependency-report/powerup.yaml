@@ -1,0 +1,15 @@
+name: dependency-report
+version: 0.1.0
+description: Summarize the direct dependency tree for Cargo or npm projects.
+author: Powerup Library
+category: automation
+tags:
+- automation
+- dependencies
+- cargo
+- npm
+- executable
+kind: executable
+run:
+  command: sh -c 'if [ -f Cargo.toml ]; then cargo tree --depth 1; elif [ -f package.json ]; then npm
+    ls --depth=0; else echo "No Cargo.toml or package.json found"; exit 2; fi'

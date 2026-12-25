@@ -1,0 +1,11 @@
+name: content-repurposing
+version: 0.1.0
+description: Turn one strong idea into multiple channel-native pieces without duplicating the same post
+  everywhere.
+author: Powerup Library
+category: creator
+tags:
+- creator
+- content
+- distribution
+kind: skill

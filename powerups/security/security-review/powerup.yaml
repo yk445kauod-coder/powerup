@@ -1,0 +1,10 @@
+name: security-review
+version: 0.1.0
+description: Review a change for real security boundaries, exploit paths, and missing controls.
+author: Powerup Library
+category: security
+tags:
+- security
+- review
+- appsec
+kind: skill

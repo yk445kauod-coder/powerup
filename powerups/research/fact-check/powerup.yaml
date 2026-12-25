@@ -1,0 +1,10 @@
+name: fact-check
+version: 0.1.0
+description: Verify factual claims in a draft against primary sources and label uncertainty precisely.
+author: Powerup Library
+category: research
+tags:
+- research
+- fact-check
+- writing
+kind: skill

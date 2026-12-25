@@ -1,0 +1,10 @@
+name: literature-review
+version: 0.1.0
+description: Survey a technical or academic topic with a reproducible search, synthesis, and gap analysis.
+author: Powerup Library
+category: research
+tags:
+- research
+- literature
+- academic
+kind: skill

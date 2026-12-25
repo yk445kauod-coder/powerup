@@ -1,0 +1,10 @@
+name: incident-response
+version: 0.1.0
+description: Run a calm incident response that restores service first and preserves evidence for learning.
+author: Powerup Library
+category: devops
+tags:
+- incident
+- sre
+- operations
+kind: skill

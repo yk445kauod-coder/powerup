@@ -1,0 +1,11 @@
+name: eval-plan
+version: 0.1.0
+description: Build an evaluation that measures whether an AI feature is correct, safe, and useful for
+  its real users.
+author: Powerup Library
+category: ai
+tags:
+- ai
+- evaluation
+- quality
+kind: skill

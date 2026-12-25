@@ -1,0 +1,11 @@
+name: visualization-review
+version: 0.1.0
+description: Review a chart or dashboard for truthful encoding, readable hierarchy, and the decision it
+  supports.
+author: Powerup Library
+category: data
+tags:
+- data-viz
+- design
+- analytics
+kind: skill

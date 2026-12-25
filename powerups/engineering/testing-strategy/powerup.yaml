@@ -1,0 +1,11 @@
+name: testing-strategy
+version: 0.1.0
+description: Design a test pyramid that catches real failures without turning the suite into a maintenance
+  burden.
+author: Powerup Library
+category: engineering
+tags:
+- testing
+- quality
+- ci
+kind: skill

@@ -1,0 +1,11 @@
+name: launch-plan
+version: 0.1.0
+description: Coordinate a launch across product, engineering, support, marketing, and risk with a rollback
+  path.
+author: Powerup Library
+category: product
+tags:
+- product
+- launch
+- gtm
+kind: skill

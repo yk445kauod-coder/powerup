@@ -1,0 +1,11 @@
+name: ui-review
+version: 0.1.0
+description: Critique an interface against the user job, hierarchy, states, and accessibility instead
+  of taste.
+author: Powerup Library
+category: frontend
+tags:
+- frontend
+- design
+- ux
+kind: skill

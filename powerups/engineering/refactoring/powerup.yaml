@@ -1,0 +1,10 @@
+name: refactoring
+version: 0.1.0
+description: Improve structure without changing behavior, with a safety net and reviewable steps.
+author: Powerup Library
+category: engineering
+tags:
+- refactoring
+- maintainability
+- tests
+kind: skill

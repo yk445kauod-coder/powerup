@@ -1,0 +1,11 @@
+name: pricing
+version: 0.1.0
+description: Design pricing around value, segment willingness to pay, costs, and a testable packaging
+  model.
+author: Powerup Library
+category: startup
+tags:
+- startup
+- pricing
+- business
+kind: skill

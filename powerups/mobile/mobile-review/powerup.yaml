@@ -1,0 +1,10 @@
+name: mobile-review
+version: 0.1.0
+description: Review a mobile flow for touch, layout, performance, offline behavior, and platform expectations.
+author: Powerup Library
+category: mobile
+tags:
+- mobile
+- ux
+- quality
+kind: skill

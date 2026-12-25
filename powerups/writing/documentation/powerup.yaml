@@ -1,0 +1,10 @@
+name: documentation
+version: 0.1.0
+description: Build documentation that is easy to find, easy to trust, and easy to keep current.
+author: Powerup Library
+category: writing
+tags:
+- docs
+- writing
+- developer-experience
+kind: skill

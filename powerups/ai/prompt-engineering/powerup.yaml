@@ -1,0 +1,11 @@
+name: prompt-engineering
+version: 0.1.0
+description: Write prompts that specify role, task, context, constraints, evidence, and output shape without
+  brittle tricks.
+author: Powerup Library
+category: ai
+tags:
+- ai
+- prompting
+- llm
+kind: skill

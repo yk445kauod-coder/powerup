@@ -1,0 +1,11 @@
+name: design-critique
+version: 0.1.0
+description: Critique visual and interaction design against the task, hierarchy, and user context rather
+  than personal taste.
+author: Powerup Library
+category: design
+tags:
+- design
+- critique
+- ux
+kind: skill

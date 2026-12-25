@@ -83,12 +83,15 @@ pub fn write_manifest(root: &Path, name: &str, command: &str, inputs: Vec<InputS
         description: "A test powerup".to_owned(),
         author: String::new(),
         tags: Vec::new(),
+        category: String::new(),
         inputs,
         run: Some(RunSpec {
             command: command.to_owned(),
             ..RunSpec::default()
         }),
         kind: powerup_core::PowerupKind::Executable,
+        sandbox: false,
+        permissions: None,
     };
     let yaml = serde_yaml::to_string(&manifest).unwrap();
     write_files(root, &yaml, &doc_for(name))

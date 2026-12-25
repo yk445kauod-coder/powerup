@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::Result;
 use powerup_core::{Paths, Store};
 
-use crate::cli::{Cli, Command, ExportCommand, ImportCommand};
+use crate::cli::{Cli, Command, ExportCommand, ImportCommand, KeyCommand};
 use crate::commands;
 use crate::style::Printer;
 use crate::util;
@@ -16,28 +16,52 @@ pub async fn run(cli: Cli) -> Result<u8> {
         && !matches!(
             &cli.command,
             Command::New { .. }
-                | Command::List
+                | Command::List { .. }
+                | Command::Catalog { .. }
                 | Command::Show { .. }
                 | Command::Validate { .. }
                 | Command::Run { .. }
                 | Command::Pack { .. }
                 | Command::Install { .. }
                 | Command::Verify { .. }
+                | Command::Search { .. }
+                | Command::Key { .. }
+                | Command::Sign { .. }
                 | Command::Integrate { .. }
                 | Command::Doctor
         )
     {
         anyhow::bail!(
-            "--json is supported by new, list, show, run, validate, pack, install, verify, integrate and doctor"
+            "--json is supported by new, list, catalog, show, run, validate, pack, install, verify, search, key, sign, integrate and doctor"
         );
     }
 
     match cli.command {
-        Command::New { name, skill } => commands::new::run(&name, skill, printer, json),
-        Command::List => {
+        Command::New {
+            name,
+            skill,
+            category,
+        } => commands::new::run(&name, skill, category.as_deref(), printer, json),
+        Command::List {
+            category,
+            tag,
+            kind,
+        } => {
             let store = open_store()?;
-            commands::list::run(&store, printer, json)
+            commands::list::run(
+                &store,
+                category.as_deref(),
+                tag.as_deref(),
+                kind,
+                printer,
+                json,
+            )
         }
+        Command::Catalog {
+            path,
+            output,
+            markdown,
+        } => commands::catalog::run(path.as_deref(), output.as_deref(), markdown, printer, json),
         Command::Show { name } => {
             let store = open_store()?;
             commands::show::run(&store, &name, printer, json)
@@ -46,10 +70,14 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let path = path.unwrap_or_else(|| Path::new(".").to_path_buf());
             commands::validate::run(&path, printer, json)
         }
-        Command::Run { name, input } => {
+        Command::Run {
+            name,
+            input,
+            sandbox,
+        } => {
             let inputs = util::parse_inputs(&input)?;
             let store = open_store()?;
-            commands::run::run(&store, &name, inputs, printer, json).await
+            commands::run::run(&store, &name, inputs, sandbox, printer, json).await
         }
         Command::Pack {
             name,
@@ -59,12 +87,94 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let store = open_store()?;
             commands::pack::run(&store, &name, output.as_deref(), force, printer, json)
         }
-        Command::Verify { path, sha256 } => {
-            commands::verify::run(&path, sha256.as_deref(), printer, json)
-        }
-        Command::Install { path, force } => {
+        Command::Verify {
+            path,
+            sha256,
+            signature,
+            public_key,
+            require_signature,
+        } => commands::verify::run(
+            &path,
+            sha256.as_deref(),
+            signature.as_deref(),
+            public_key.as_deref(),
+            require_signature,
+            printer,
+            json,
+        ),
+        Command::Key { command } => {
             let store = open_store()?;
-            commands::install::run(&store, &path, force, printer, json)
+            match command {
+                KeyCommand::Generate { output, force } => {
+                    commands::key::generate(&store, output.as_deref(), force, printer, json)
+                }
+                KeyCommand::Show { key } => {
+                    commands::key::show(&store, key.as_deref(), printer, json)
+                }
+            }
+        }
+        Command::Sign {
+            path,
+            key,
+            output,
+            force,
+        } => {
+            let store = open_store()?;
+            commands::sign::run(
+                &store,
+                &path,
+                key.as_deref(),
+                output.as_deref(),
+                force,
+                printer,
+                json,
+            )
+        }
+        Command::Search {
+            query,
+            registry,
+            limit,
+            category,
+            tag,
+            kind,
+        } => {
+            let store = open_store()?;
+            commands::search::run(
+                &store,
+                commands::search::SearchOptions {
+                    query: query.as_deref().unwrap_or(""),
+                    registry: registry.as_deref(),
+                    limit,
+                    category: category.as_deref(),
+                    tag: tag.as_deref(),
+                    kind,
+                },
+                printer,
+                json,
+            )
+            .await
+        }
+        Command::Install {
+            target,
+            sha256,
+            registry,
+            version,
+            force,
+        } => {
+            let store = open_store()?;
+            commands::install::run(
+                &store,
+                &target,
+                commands::install::InstallOptions {
+                    sha256: sha256.as_deref(),
+                    registry: registry.as_deref(),
+                    version: version.as_deref(),
+                    force,
+                },
+                printer,
+                json,
+            )
+            .await
         }
         Command::Integrate { path, force } => {
             commands::integrate::run(path.as_deref(), force, printer, json)

@@ -9,15 +9,17 @@ pub async fn run(
     store: &Store,
     name: &str,
     inputs: InputValues,
+    sandbox: bool,
     printer: Printer,
     json_output: bool,
 ) -> Result<u8> {
     let powerup = store.resolve(name)?;
-    let options = if json_output {
+    let mut options = if json_output {
         RunOptions::captured(inputs)
     } else {
         RunOptions::new(inputs)
     };
+    options.sandbox = sandbox;
     let outcome = run_powerup(&powerup, options).await?;
 
     if json_output {

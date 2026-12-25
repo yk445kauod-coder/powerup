@@ -1,0 +1,11 @@
+name: analytics-plan
+version: 0.1.0
+description: Turn a product question into a measurable analysis plan with definitions, segments, and decision
+  rules.
+author: Powerup Library
+category: data
+tags:
+- analytics
+- metrics
+- product
+kind: skill

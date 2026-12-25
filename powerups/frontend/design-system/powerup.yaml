@@ -1,0 +1,10 @@
+name: design-system
+version: 0.1.0
+description: Extend or review a design system with tokens, components, states, and adoption guidance.
+author: Powerup Library
+category: frontend
+tags:
+- design-system
+- frontend
+- tokens
+kind: skill

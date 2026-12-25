@@ -8,9 +8,20 @@ use serde_json::json;
 use crate::style::Printer;
 use crate::util;
 
-pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Result<u8> {
+pub fn run(
+    name: &str,
+    skill: bool,
+    category: Option<&str>,
+    printer: Printer,
+    json_output: bool,
+) -> Result<u8> {
     if let Err(reason) = validate_name(name) {
         bail!("invalid powerup name `{name}`: {reason}");
+    }
+    if let Some(category) = category
+        && let Err(reason) = validate_name(category)
+    {
+        bail!("invalid category `{category}`: {reason}");
     }
 
     let cwd = std::env::current_dir().context("could not determine the current directory")?;
@@ -35,6 +46,7 @@ pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Resu
         description: description.clone(),
         author: String::new(),
         tags: Vec::new(),
+        category: category.unwrap_or_default().to_owned(),
         inputs: Vec::new(),
         run: if skill {
             None
@@ -49,6 +61,8 @@ pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Resu
         } else {
             PowerupKind::Executable
         },
+        sandbox: false,
+        permissions: None,
     };
 
     let yaml = manifest
@@ -70,6 +84,7 @@ pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Resu
             "name": name,
             "path": root.display().to_string(),
             "kind": if skill { "skill" } else { "executable" },
+            "category": category,
             "files": [
                 root.join("powerup.yaml").display().to_string(),
                 root.join("POWERUP.md").display().to_string(),

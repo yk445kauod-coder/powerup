@@ -1,0 +1,10 @@
+name: startup-validation
+version: 0.1.0
+description: Test whether a real customer will change behavior before you build a large product.
+author: Powerup Library
+category: startup
+tags:
+- startup
+- validation
+- product
+kind: skill

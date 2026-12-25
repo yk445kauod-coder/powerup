@@ -1,0 +1,10 @@
+name: secrets-hygiene
+version: 0.1.0
+description: Find secret handling risks and replace them with scoped, rotated, auditable access.
+author: Powerup Library
+category: security
+tags:
+- security
+- secrets
+- credentials
+kind: skill

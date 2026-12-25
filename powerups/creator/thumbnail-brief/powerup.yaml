@@ -1,0 +1,10 @@
+name: thumbnail-brief
+version: 0.1.0
+description: Design a thumbnail concept that is legible, honest, and clickable at small sizes.
+author: Powerup Library
+category: creator
+tags:
+- creator
+- thumbnail
+- design
+kind: skill

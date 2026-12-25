@@ -1,0 +1,11 @@
+name: sql-review
+version: 0.1.0
+description: Review SQL for correctness, performance, transaction safety, and data exposure before it
+  reaches production.
+author: Powerup Library
+category: data
+tags:
+- sql
+- data
+- database
+kind: skill

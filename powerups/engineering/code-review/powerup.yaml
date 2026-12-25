@@ -1,0 +1,10 @@
+name: code-review
+version: 0.1.0
+description: Review a change like a careful senior engineer, with evidence and a clear merge verdict.
+author: Powerup Library
+category: engineering
+tags:
+- coding
+- review
+- git
+kind: skill

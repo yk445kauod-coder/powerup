@@ -1,0 +1,11 @@
+name: ci-debugging
+version: 0.1.0
+description: Diagnose a failing CI job from logs and environment differences, then produce a reproducible
+  fix.
+author: Powerup Library
+category: devops
+tags:
+- ci
+- devops
+- debugging
+kind: skill

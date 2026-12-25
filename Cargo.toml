@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -20,16 +20,20 @@ anyhow = "1.0"
 assert_cmd = "2.0"
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
 dirs = "6.0"
+ed25519-dalek = "2.1"
 flate2 = "1.0"
 inventory = "0.3"
 predicates = "3.1"
 proc-macro2 = "1.0"
+rand_core = { version = "0.6", features = ["getrandom"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 quote = "1.0"
 semver = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_yaml = "0.9"
 sha2 = "0.10"
+seccompiler = "0.5"
 syn = { version = "2.0", features = ["full"] }
 tar = "0.4"
 tempfile = "3.14"
@@ -43,7 +47,7 @@ powerup-core = { path = "crates/powerup-core" }
 powerup-mcp = { path = "crates/powerup-mcp" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

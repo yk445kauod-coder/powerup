@@ -1,0 +1,10 @@
+name: contribution-guide
+version: 0.1.0
+description: Make it easy for a new contributor to find work, follow standards, and get a review.
+author: Powerup Library
+category: community
+tags:
+- community
+- open-source
+- docs
+kind: skill

@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::warn;
 
+use crate::catalog::Catalog;
 use crate::error::{Error, Result};
 use crate::model::MANIFEST_FILE;
 use crate::pack;
@@ -110,15 +111,30 @@ impl Store {
         &self.paths
     }
 
-    /// Scans both scopes. Invalid powerups are reported, not fatal.
+    /// Scans both scopes recursively. Categories are folders below each scope,
+    /// so `./powerups/security/threat-model` is discovered as `threat-model`.
+    /// Invalid powerups are reported, not fatal.
     pub fn discover(&self) -> Result<Discovery> {
         let mut discovery = Discovery::default();
-        scan_dir(
-            &self.paths.local_powerups_dir(),
-            Scope::Local,
-            &mut discovery,
-        )?;
-        scan_dir(&self.paths.user_powerups_dir(), Scope::User, &mut discovery)?;
+        for (dir, scope) in [
+            (self.paths.local_powerups_dir(), Scope::Local),
+            (self.paths.user_powerups_dir(), Scope::User),
+        ] {
+            let catalog = Catalog::scan(&dir)?;
+            for entry in catalog.entries {
+                discovery.powerups.push(ListedPowerup {
+                    powerup: entry.powerup.with_category(&entry.category),
+                    scope,
+                });
+            }
+            for problem in catalog.problems {
+                discovery.problems.push(DiscoveryProblem {
+                    path: problem.path,
+                    scope,
+                    error: problem.error,
+                });
+            }
+        }
         discovery.powerups.sort_by(|left, right| {
             left.name()
                 .cmp(right.name())
@@ -144,7 +160,23 @@ impl Store {
         let looks_like_path =
             target.contains('/') || target.contains('\\') || target.starts_with('.');
         if looks_like_path {
-            return LoadedPowerup::load(&self.paths.project_dir().join(as_path));
+            let direct = self.paths.project_dir().join(as_path);
+            if direct.exists() {
+                return LoadedPowerup::load(&direct);
+            }
+            // Catalog paths may be written as `category/name`; resolve those
+            // against the local and installed scopes without changing the
+            // meaning of an existing project-relative path.
+            for scope_dir in [
+                self.paths.local_powerups_dir(),
+                self.paths.user_powerups_dir(),
+            ] {
+                let candidate = scope_dir.join(as_path);
+                if candidate.exists() {
+                    return LoadedPowerup::load(&candidate);
+                }
+            }
+            return LoadedPowerup::load(&direct);
         }
 
         if let Err(reason) = validate_name(target) {
@@ -171,6 +203,20 @@ impl Store {
         searched.push(nearby.clone());
         if nearby.exists() {
             return LoadedPowerup::load(&nearby);
+        }
+
+        // Catalog repositories may nest powerups by category. Fall back to a
+        // recursive scan so `powerup run code-review` works from a repository root.
+        if let Ok(discovery) = self.discover() {
+            for scope in [Scope::Local, Scope::User] {
+                if let Some(listed) = discovery
+                    .powerups
+                    .iter()
+                    .find(|listed| listed.name() == target && listed.scope == scope)
+                {
+                    return Ok(listed.powerup.clone());
+                }
+            }
         }
 
         Err(Error::PowerupNotFound {
@@ -323,45 +369,6 @@ fn pack_root(staging: &Path) -> Result<PathBuf> {
                     .to_owned(),
         }),
     }
-}
-
-fn scan_dir(dir: &Path, scope: Scope, discovery: &mut Discovery) -> Result<()> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(source) => {
-            return Err(Error::Inspect {
-                path: dir.to_path_buf(),
-                source,
-            });
-        }
-    };
-
-    for entry in entries {
-        let entry = entry.map_err(|source| Error::Inspect {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-        if entry.file_name().to_string_lossy().starts_with('.') {
-            continue;
-        }
-        let path = entry.path();
-        let is_dir = fs::metadata(&path)
-            .map(|metadata| metadata.is_dir())
-            .unwrap_or(false);
-        if !is_dir || !path.join(MANIFEST_FILE).is_file() {
-            continue;
-        }
-
-        match LoadedPowerup::load(&path) {
-            Ok(powerup) => discovery.powerups.push(ListedPowerup { powerup, scope }),
-            Err(error) => discovery
-                .problems
-                .push(DiscoveryProblem { path, scope, error }),
-        }
-    }
-
-    Ok(())
 }
 
 fn copy_dir_contents(source: &Path, target: &Path) -> Result<()> {

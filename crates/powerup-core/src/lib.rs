@@ -4,24 +4,40 @@
 //! The crate is deliberately free of terminal concerns so the CLI, the MCP
 //! server and Rust programs can share exactly the same behaviour.
 
+pub mod catalog;
 pub mod doc;
 pub mod error;
 pub mod model;
 pub mod pack;
 pub mod paths;
 pub mod registry;
+pub mod remote;
 pub mod runner;
+pub mod sandbox;
+pub mod signing;
 pub mod skill;
 pub mod store;
 pub mod template;
 pub mod validate;
 
+pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
 pub use error::{Error, Result};
-pub use model::{DOC_FILE, InputKind, InputSpec, MANIFEST_FILE, Manifest, PowerupKind, RunSpec};
+pub use model::{
+    DOC_FILE, FilePermissions, InputKind, InputSpec, MANIFEST_FILE, Manifest, Permissions,
+    PowerupKind, RunSpec,
+};
 pub use paths::{HOME_ENV, Paths};
 pub use registry::{RegisteredPowerup, RegistryError};
+pub use remote::{
+    Download, REGISTRY_ENV, RegistryEntry, RegistryIndex, download_pack, fetch_index,
+    fetch_signature,
+};
 pub use runner::{InputValues, RunOptions, RunOutcome, resolve_inputs, run_powerup};
+pub use sandbox::{SandboxPolicy, backend as sandbox_backend};
+pub use signing::{
+    SignatureFile, generate_key, read_key, sign_file, signature_path, verify_bytes, verify_file,
+};
 pub use skill::{SkillExport, SkillImport, export_skill, import_skill};
 pub use store::{Discovery, DiscoveryProblem, InstallOutcome, ListedPowerup, Scope, Store};
 pub use template::{TemplateError, render, split_command};

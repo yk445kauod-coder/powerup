@@ -1,0 +1,11 @@
+name: observability-review
+version: 0.1.0
+description: Review logs, metrics, traces, and alerts for the questions an operator will ask during an
+  incident.
+author: Powerup Library
+category: quality
+tags:
+- quality
+- observability
+- sre
+kind: skill

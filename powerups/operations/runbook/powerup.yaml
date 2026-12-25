@@ -1,0 +1,11 @@
+name: runbook
+version: 0.1.0
+description: Write an operational runbook that lets an on-call engineer diagnose and recover a service
+  safely.
+author: Powerup Library
+category: operations
+tags:
+- operations
+- runbook
+- sre
+kind: skill

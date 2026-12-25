@@ -1,0 +1,10 @@
+name: video-shotlist
+version: 0.1.0
+description: Plan a video with a hook, a shot list, b-roll, captions, and a clear call to action.
+author: Powerup Library
+category: creator
+tags:
+- creator
+- video
+- storytelling
+kind: skill

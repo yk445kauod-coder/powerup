@@ -1,0 +1,12 @@
+name: engineering-manager
+title: Engineering manager
+description: Plan work, make decisions, onboard people, and keep the team healthy.
+powerups:
+- prioritization
+- decision-log
+- meeting-notes
+- onboarding
+- career-story
+- negotiation
+- focus-plan
+- postmortem

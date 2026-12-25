@@ -1,0 +1,10 @@
+name: editing
+version: 0.1.0
+description: Edit a draft for clarity, structure, tone, and correctness without erasing the author voice.
+author: Powerup Library
+category: writing
+tags:
+- writing
+- editing
+- communication
+kind: skill

@@ -1,0 +1,10 @@
+name: ux-flow
+version: 0.1.0
+description: Map a user journey end to end and remove friction, ambiguity, and unnecessary steps.
+author: Powerup Library
+category: design
+tags:
+- ux
+- flow
+- product
+kind: skill

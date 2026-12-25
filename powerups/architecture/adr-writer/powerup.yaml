@@ -1,0 +1,11 @@
+name: adr-writer
+version: 0.1.0
+description: Record a durable architecture decision with context, alternatives, consequences, and review
+  date.
+author: Powerup Library
+category: architecture
+tags:
+- architecture
+- adr
+- decisions
+kind: skill

@@ -200,9 +200,12 @@ fn manifest_from_frontmatter(frontmatter: &SkillFrontmatter) -> Manifest {
         description: frontmatter.description.clone(),
         author,
         tags,
+        category: String::new(),
         inputs: Vec::new(),
         run: None,
         kind: PowerupKind::Skill,
+        sandbox: false,
+        permissions: None,
     }
 }
 

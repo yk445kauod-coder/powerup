@@ -1,0 +1,10 @@
+name: research-brief
+version: 0.1.0
+description: Turn an open question into a focused brief with sources, scope, and a decision-ready synthesis.
+author: Powerup Library
+category: research
+tags:
+- research
+- brief
+- analysis
+kind: skill

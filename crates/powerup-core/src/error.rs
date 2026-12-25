@@ -90,6 +90,13 @@ pub enum Error {
         report: ValidationReport,
     },
 
+    #[error("powerup `{name}` is defined more than once: `{first}` and `{second}`")]
+    DuplicatePowerup {
+        name: String,
+        first: PathBuf,
+        second: PathBuf,
+    },
+
     #[error("could not determine the current working directory: {0}")]
     CurrentDir(#[source] std::io::Error),
 
@@ -168,6 +175,42 @@ pub enum Error {
 
     #[error("powerup `{name}` exceeded its {seconds}s timeout")]
     Timeout { name: String, seconds: u64 },
+
+    #[error("signing key `{path}` already exists; use --force to replace it")]
+    KeyExists { path: PathBuf },
+
+    #[error("invalid signing key `{path}`: {reason}")]
+    KeyInvalid { path: PathBuf, reason: String },
+
+    #[error("signature file `{path}` already exists; use --force to replace it")]
+    SignatureExists { path: PathBuf },
+
+    #[error("signature file `{path}` was not found; sign the pack first or pass --signature")]
+    SignatureMissing { path: PathBuf },
+
+    #[error("invalid signature: {reason}")]
+    SignatureInvalid { reason: String },
+
+    #[error("signature was made by `{actual}`, not the trusted key `{expected}`")]
+    SignatureKeyMismatch { expected: String, actual: String },
+
+    #[error("registry error: {reason}")]
+    Registry { reason: String },
+
+    #[error("remote request failed for `{url}`: {reason}")]
+    Http { url: String, reason: String },
+
+    #[error("could not create a temporary download directory: {source}")]
+    TempDir {
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("sandbox error: {reason}")]
+    Sandbox { reason: String },
+
+    #[error("sandboxing is not supported here: {reason}")]
+    SandboxUnsupported { reason: String },
 
     #[error("refusing to extract unsafe path from `{path}`: {reason}")]
     UnsafeArchive { path: PathBuf, reason: String },

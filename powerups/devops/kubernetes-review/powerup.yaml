@@ -1,0 +1,10 @@
+name: kubernetes-review
+version: 0.1.0
+description: Review Kubernetes manifests for safe rollout, resource limits, probes, security, and operability.
+author: Powerup Library
+category: devops
+tags:
+- kubernetes
+- devops
+- reliability
+kind: skill

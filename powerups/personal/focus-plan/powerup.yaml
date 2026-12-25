@@ -1,0 +1,11 @@
+name: focus-plan
+version: 0.1.0
+description: Design a workday that protects deep work, handles shallow tasks, and ends with a clear stopping
+  point.
+author: Powerup Library
+category: personal
+tags:
+- personal
+- focus
+- productivity
+kind: skill

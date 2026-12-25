@@ -44,6 +44,13 @@ powerup run examples/hello-powerup --input who=Rust
   `powerup import skill` and `powerup export skill` move a powerup between the two layouts.
 - **Portable and verifiable** — packs are single `.powerup.tar.gz` archives with a
   `sha256sum`-compatible `.sha256` sidecar, verified again on install.
+- **Signed** — `powerup sign` writes a detached Ed25519 `.sig` sidecar; `powerup verify`
+  can pin the expected public key, and registry installs verify the key published in
+  the index.
+- **Permissioned** — executable powerups can opt into a Linux Landlock + seccomp
+  sandbox that grants only the network, files and commands they declare.
+- **Discoverable** — `powerup search` and `powerup install <name> --registry <url>`
+  read a plain JSON registry, so teams can share a catalog from a static file or CDN.
 - **Bounded runtime** — a powerup can declare `run.env` and `run.timeout_seconds`,
   so agents get the variables they expect and no command can hang forever.
 - **Project ready** — `powerup integrate` adds a local `./powerups` catalog and a
@@ -79,7 +86,7 @@ Windows uses the built-in PowerShell downloader.
 Pin a release or choose another directory:
 
 ```sh
-POWERUP_VERSION=v0.5.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.7.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
@@ -119,13 +126,19 @@ powerup run .
 powerup install .
 powerup run hello-powerup
 
-# 5. share it as a verified portable archive
+# 5. share it as a verified, signed portable archive
 powerup pack .
-powerup verify ./hello-powerup-0.1.0.powerup.tar.gz
+powerup key generate
+powerup sign ./hello-powerup-0.1.0.powerup.tar.gz
+powerup verify ./hello-powerup-0.1.0.powerup.tar.gz --require-signature
 
 # 6. wire a project up for agents
 cd ..
 powerup integrate .
+
+# 7. search and install from a team registry
+powerup search greeting --registry https://example.com/powerups.json
+powerup install hello-powerup --registry https://example.com/powerups.json
 ```
 
 Try the checked-in examples from the repository root:
@@ -136,6 +149,7 @@ powerup run examples/hello-powerup
 powerup run examples/hello-powerup --input who=agent
 powerup show examples/code-review
 powerup show examples/wowdgits
+powerup run examples/sandboxed-hello  # Linux sandbox backend
 powerup --json list
 ```
 
@@ -152,6 +166,37 @@ Import an existing Agent Skills directory, or export a powerup as one:
 powerup import skill ./path/to/skill --output ./code-review
 powerup export skill code-review --output ./code-review-skill
 ```
+
+## Powerup Library
+
+The repository ships a large, validated catalog under `powerups/`: **76 reusable
+powerups across 19 categories**, including engineering, security, AI, data, design,
+writing, product, operations, mobile and four executable automation powerups.
+Browse [`powerups/README.md`](powerups/README.md) and the generated
+[`powerups/CATALOG.md`](powerups/CATALOG.md).
+
+```sh
+# Scan and validate the whole catalog
+powerup catalog powerups
+
+# Discover without a remote registry
+powerup search security
+powerup search review --category engineering
+powerup list --category ai --kind skill
+
+# Use any entry by name; nested categories are discovered recursively
+powerup show code-review
+powerup export skill code-review --output ./skills/code-review
+powerup install powerups/engineering/code-review
+
+# Executable automation entries
+powerup run git-changelog --input count=10
+powerup run repo-todos --input limit=25
+```
+
+Every catalog entry is a normal Powerup directory, so it can be validated, packed,
+signed, installed, exported as a skill, or exposed through MCP. Collections in
+`powerups/collections/` group entries for common workflows.
 
 ## How a powerup works
 
@@ -207,11 +252,17 @@ run:
 | `description` | yes | one clear sentence |
 | `author` | no | free text; may be empty |
 | `tags` | no | unique, no whitespace, max 32 chars each |
+| `category` | no | catalog category; lowercase name, used by list/catalog/search |
 | `inputs` | no | list of input declarations |
 | `kind` | no | `executable` (default) or `skill` |
 | `run.command` | for executable | command template, non-empty; forbidden when `kind: skill` |
 | `run.env` | no | extra environment variables rendered from inputs; keys must be valid and cannot start with `POWERUP_` |
 | `run.timeout_seconds` | no | integer from 1 to 86400; the process is killed when it expires |
+| `sandbox` | no | `true` enforces `permissions` with Landlock + seccomp on Linux |
+| `permissions.network` | no | allow sockets; default `false` |
+| `permissions.files.read` | no | paths readable by the command; relative paths resolve from the powerup directory |
+| `permissions.files.write` | no | paths writable by the command; relative paths resolve from the powerup directory |
+| `permissions.commands` | no | executable allowlist; empty means only `run.command`, `*` allows any executable |
 
 Unknown fields are rejected so a typo is an error instead of a silent surprise.
 
@@ -227,6 +278,46 @@ Unknown fields are rejected so a typo is an error instead of a silent surprise.
 | `description` | no | shown by `powerup show` and the MCP `show` action |
 
 Optional inputs without a default are passed as an empty string.
+
+### Permissions and sandbox
+
+Set `sandbox: true` to opt into capability-gated execution. On Linux, Powerup applies
+Landlock filesystem and executable rules, then a seccomp filter. The defaults are
+deliberately small: no network, no writes, read access to the powerup directory and the
+system runtime, and execution of only `run.command`.
+
+```yaml
+sandbox: true
+permissions:
+  network: false
+  commands:
+    - sh
+    - jq
+  files:
+    read:
+      - ./data
+    write:
+      - ./out
+run:
+  command: "sh -c 'jq . ./data/input.json > ./out/report.json'"
+```
+
+Rules and failure modes:
+
+- `permissions` is ignored with a validation warning unless `sandbox: true`.
+- Relative paths are resolved from the powerup directory; `..` is rejected. Use an
+  absolute path when a powerup intentionally needs access outside its directory.
+- A write path that does not exist yet grants write access to its nearest existing
+  parent, so the command can create it. Create the directory before the run when you
+  want the narrower rule.
+- `permissions.commands` values are executable names, not command lines. `*` allows
+  any executable readable in the sandbox.
+- `run.command` must be in the command allowlist when the list is not empty.
+- On platforms without a sandbox backend, `powerup run` exits with an error rather than
+  silently running unrestricted. `powerup validate` still works everywhere.
+- `powerup run --sandbox` requests enforcement even when the manifest does not.
+
+Try `examples/sandboxed-hello` on Linux for a minimal policy.
 
 ### Command templates
 
@@ -304,7 +395,7 @@ code-review/
 `powerup validate [path]` (default `.`) checks:
 
 - `powerup.yaml` exists, is valid YAML and has no unknown fields,
-- name, version, description and tags follow the rules,
+- name, version, description, category and tags follow the rules,
 - input names are unique and defaults/choices match their types,
 - required inputs do not declare defaults,
 - `run.command` is present for executable powerups, non-empty, tokenizes correctly and
@@ -312,6 +403,8 @@ code-review/
 - `run.env` keys are valid, do not use the reserved `POWERUP_` prefix, and their
   templates use only declared inputs,
 - `run.timeout_seconds`, when present, is between 1 and 86400,
+- `sandbox` permissions are coherent: no `..` in relative paths, command entries are
+  executables rather than command lines, and `run.command` is in the command allowlist,
 - `POWERUP.md` exists and has a matching H1 heading,
 - optional frontmatter is valid, matches the manifest name and has a non-empty
   description no longer than 1024 characters.
@@ -325,14 +418,19 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 | Command | What it does |
 | --- | --- |
-| `powerup new <name> [--skill]` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
-| `powerup list` | list local and installed powerups with health warnings |
+| `powerup new <name> [--skill] [--category <category>]` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
+| `powerup list [--category <c>] [--tag <t>] [--kind <k>]` | list local and installed powerups with health warnings |
 | `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
+| `powerup catalog [path] [--output <file>] [--markdown]` | validate and index a catalog tree, detecting duplicate names |
 | `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
-| `powerup run <name> [--input key=value]` | run a powerup and propagate its exit code |
+| `powerup run <name> [--input key=value] [--sandbox]` | run a powerup, optionally enforcing its permissions, and propagate its exit code |
 | `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive and `.sha256` sidecar |
-| `powerup verify <pack> [--sha256 <hex>]` | verify a pack against its sidecar or an explicit digest |
-| `powerup install <path\|pack> [--force]` | install a validated directory or pack into `~/.powerup/powerups` |
+| `powerup verify <pack> [--sha256 <hex>] [--public-key <hex>] [--require-signature]` | verify a checksum and optionally an Ed25519 signature |
+| `powerup search [query] [--category <c>] [--tag <t>] [--kind <k>] [--registry <url>]` | search the local catalog, or a remote registry |
+| `powerup install <path\|pack\|url\|name> [--registry <url>] [--version <v>] [--sha256 <hex>] [--force]` | install a local powerup, remote pack, or signed registry entry |
+| `powerup key generate [--output <file>] [--force]` | generate an Ed25519 signing key |
+| `powerup key show [--key <file>]` | print the public key for a private key |
+| `powerup sign <pack> [--key <file>] [--output <file>] [--force]` | write a detached `.sig` sidecar |
 | `powerup integrate [path] [--force]` | add a `./powerups` catalog and `.mcp.json` entry to a project |
 | `powerup import skill <path> [--output <dir>] [--force]` | import `SKILL.md` as a skill powerup |
 | `powerup export skill <name> [--output <dir>] [--force]` | export a powerup as a `SKILL.md` directory |
@@ -343,14 +441,40 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 Creates a complete, valid executable powerup with a greeting command, a README-style
 `POWERUP.md` and no placeholders or TODOs. Pass `--skill` to create an
-instruction-only skill with Agent Skills frontmatter and no `run` command. Refuses to
-overwrite an existing folder.
+instruction-only skill with Agent Skills frontmatter and no `run` command. Pass
+`--category engineering` to write the catalog category. Refuses to overwrite an
+existing folder.
 
 ### `powerup list`
 
-Prints `NAME`, `VERSION`, `SOURCE` (`local` or `installed`), `KIND` (`executable` or
-`skill`) and `DESCRIPTION`.
+Prints `NAME`, `VERSION`, `CATEGORY`, `SOURCE` (`local` or `installed`), `KIND`
+(`executable` or `skill`) and `DESCRIPTION`. Scans `./powerups` recursively, so
+category folders are discovered. Filter with `--category`, `--tag` and `--kind`.
 Invalid powerups are reported as warnings on stderr and do not hide valid ones.
+
+```sh
+powerup list
+powerup list --category security
+powerup list --kind executable --tag automation
+powerup --json list --tag testing
+```
+
+### `powerup catalog`
+
+Scans a catalog tree, validates every entry, and detects duplicate names. The default
+root is `./powerups`.
+
+```sh
+powerup catalog powerups
+powerup --json catalog powerups
+powerup catalog powerups --markdown
+powerup catalog powerups --output powerups/CATALOG.md
+powerup catalog powerups --output powerups/catalog.json
+```
+
+`--output` chooses Markdown for `.md` and JSON for any other extension. Problems are
+reported and make the command exit non-zero, which is what CI uses to protect the
+library.
 
 ### `powerup show`
 
@@ -401,6 +525,82 @@ powerup verify ./dist/code-review.powerup.tar.gz --sha256 <expected-hex>
 Without `--sha256`, the command reads the `.sha256` sidecar. It prints the verified
 digest and exits with 1 on a missing sidecar, malformed checksum or mismatch.
 
+When a `<pack>.sig` sidecar exists, `verify` also checks its Ed25519 signature. Pass
+`--public-key <hex>` to pin the signer, or `--require-signature` to fail when no
+signature is present:
+
+```sh
+powerup verify ./dist/code-review.powerup.tar.gz --public-key "$(powerup --json key show | jq -r .publicKey)"
+powerup verify ./dist/code-review.powerup.tar.gz --require-signature
+```
+
+### `powerup search`
+
+Without a registry, searches the local catalog recursively and matches names,
+descriptions, tags and categories. With `--registry` (or `POWERUP_REGISTRY`), searches
+a remote JSON index. `--category`, `--tag` and `--kind` filter local results; `--limit`
+caps output.
+
+```sh
+powerup search security
+powerup search review --category engineering --kind skill
+powerup --json search testing
+powerup search pricing --registry https://example.com/powerups.json
+powerup --json search design --registry ./registry.json
+```
+
+### `powerup key`
+
+Keys are 32-byte Ed25519 private keys stored as lowercase hex. The default key lives at
+`~/.powerup/keys/default.key` and is created with mode `0600` on Unix.
+
+```sh
+powerup key generate
+powerup key generate --output ./release.key --force
+powerup --json key show
+```
+
+Only the public key is printed by `key show` and `--json`; never publish the key file.
+
+### `powerup sign`
+
+Signs the exact archive bytes and writes `<pack>.sig` as JSON:
+
+```sh
+powerup sign ./dist/code-review.powerup.tar.gz
+powerup sign ./dist/code-review.powerup.tar.gz --key ./release.key --output ./dist/review.sig
+```
+
+The sidecar includes the algorithm, public key and signature in hex. It does not include
+a timestamp or trust decision; verify with `--public-key` when the signer matters.
+
+### Registry format
+
+A registry is a static JSON document:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Team powerups",
+  "updated": "2026-12-25",
+  "powerups": [
+    {
+      "name": "pricing-page",
+      "version": "1.2.0",
+      "description": "Build a responsive pricing page",
+      "tags": ["ui", "design"],
+      "download": "pricing-page-1.2.0.powerup.tar.gz",
+      "sha256": "64 lowercase hex characters",
+      "signature": "pricing-page-1.2.0.powerup.tar.gz.sig",
+      "publicKey": "ed25519:64 lowercase hex characters"
+    }
+  ]
+}
+```
+
+`download`, `signature` and `publicKey` may be omitted as noted; `download` may be
+relative to the index URL. Unknown fields are rejected, so typos fail loudly.
+
 ### `powerup integrate`
 
 Sets a project up for agent use:
@@ -429,8 +629,8 @@ Existing unrelated servers are preserved. Replacing an existing `powerup` entry 
 ### Machine-readable JSON
 
 `--json` turns the outputs agents need into stable JSON on stdout. It works with `new`,
-`new`, `list`, `show`, `run`, `validate`, `pack`, `install`, `verify`, `integrate` and
-`doctor`; the process exit code keeps its usual meaning.
+`list`, `show`, `run`, `validate`, `pack`, `install`, `verify`, `search`, `key`, `sign`,
+`integrate` and `doctor`; the process exit code keeps its usual meaning.
 
 ```sh
 powerup --json new review-helper --skill
@@ -439,6 +639,8 @@ powerup --json run examples/hello-powerup --input who=agent
 powerup --json pack examples/hello-powerup --output ./dist/hello.powerup.tar.gz
 powerup --json install ./dist/hello.powerup.tar.gz
 powerup --json verify ./dist/hello.powerup.tar.gz
+powerup --json search hello --registry ./registry.json
+powerup --json key show
 powerup --json integrate .
 powerup --json doctor
 ```
@@ -467,17 +669,28 @@ Validates the source, copies it to `~/.powerup/powerups/<name>`, and refuses to 
 an existing install unless `--force` is passed. The copy is staged and renamed, so a
 failed install does not leave a half-written powerup behind.
 
-`install` also accepts a `.powerup.tar.gz`, `.tar.gz`, `.tgz` or `.powerup` archive:
+`install` also accepts a `.powerup.tar.gz`, `.tar.gz`, `.tgz` or `.powerup` archive,
+an `http(s)://` or `file://` URL, or a registry name:
 
 ```sh
 powerup install ./dist/code-review.powerup.tar.gz
+powerup install https://example.com/code-review.powerup.tar.gz
+powerup install code-review --registry https://example.com/powerups.json
+powerup install code-review --registry https://example.com/powerups.json --version 1.2.0
 ```
 
 When the archive has a `.sha256` sidecar, `install` verifies it before extraction.
-Extraction rejects absolute paths, `..`, symlinks, hard links, duplicate entries and
-archives with more than 4096 entries or 128 MiB of uncompressed content. The extracted
-powerup is validated before it is moved into place. A missing sidecar produces a
-warning; a mismatched sidecar aborts the install.
+Remote URLs require a checksum: pass `--sha256` or publish a `<url>.sha256` sidecar.
+A registry entry carries its own checksum; if it also publishes `publicKey` and
+`signature`, `install` verifies the Ed25519 signature before extraction. Extraction
+rejects absolute paths, `..`, symlinks, hard links, duplicate entries and archives with
+more than 4096 entries or 128 MiB of uncompressed content. The extracted powerup is
+validated before it is moved into place. A missing local sidecar produces a warning; a
+mismatched checksum aborts the install.
+
+Remote downloads never run without a checksum. A registry index is a trust anchor:
+publish it over HTTPS, pin `--sha256`, and use `publicKey` plus `signature` when you
+need authenticity as well as integrity.
 
 ### `powerup import skill`
 
@@ -506,8 +719,8 @@ powerup export skill hello-powerup --output ./hello-skill
 
 Checks the OS, architecture, home directory, current directory, `PATH`, shell,
 storage base, install folder, local folder, catalog health, duplicate/shadowed names,
-`POWERUP_HOME`, `NO_COLOR`, `RUST_LOG` and the MCP transport. Failures exit with 1;
-warnings do not.
+`POWERUP_HOME`, `NO_COLOR`, `RUST_LOG`, the sandbox backend, `POWERUP_REGISTRY` and
+the MCP transport. Failures exit with 1; warnings do not.
 
 ## MCP server
 
@@ -532,8 +745,8 @@ The management tool still accepts the original shape:
 | Action | Arguments | Result |
 | --- | --- | --- |
 | `list` | none | `powerups` array and `problems` array |
-| `show` | `name` | manifest fields, inputs, command, docs, paths and scope |
-| `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success |
+| `show` | `name` | manifest fields, inputs, command, docs, paths, scope, sandbox backend and permissions |
+| `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success; sandboxed manifests are enforced |
 | `validate` | `name` (a directory or `powerup.yaml`) | valid flag, error/warning counts and structured issues |
 | `verify` | `name` (an archive), optional `checksum` | verified flag, digest and sidecar path |
 
@@ -634,6 +847,11 @@ powerup/
 │   ├── powerup-cli/       # the `powerup` binary
 │   ├── powerup-macros/    # the #[powerup] attribute macro
 │   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts
+├── powerups/               # validated 76-entry library, 19 categories
+│   ├── CATALOG.md
+│   ├── catalog.json
+│   ├── collections/
+│   └── <category>/<name>/
 ├── examples/
 │   ├── hello-powerup/      # executable
 │   ├── code-review/        # skill with scripts and references

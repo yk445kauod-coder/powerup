@@ -1,0 +1,10 @@
+name: performance-review
+version: 0.1.0
+description: Measure user-facing performance, locate the bottleneck, and improve it without guessing.
+author: Powerup Library
+category: quality
+tags:
+- quality
+- performance
+- profiling
+kind: skill

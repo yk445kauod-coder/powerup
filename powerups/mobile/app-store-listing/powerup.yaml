@@ -1,0 +1,10 @@
+name: app-store-listing
+version: 0.1.0
+description: Write a store listing that is accurate, searchable, and honest about what the app does.
+author: Powerup Library
+category: mobile
+tags:
+- mobile
+- marketing
+- app-store
+kind: skill

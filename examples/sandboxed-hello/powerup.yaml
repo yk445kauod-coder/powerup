@@ -1,0 +1,24 @@
+name: sandboxed-hello
+version: 0.1.0
+description: Greets someone inside a capability-gated sandbox
+author: Powerup contributors
+tags:
+  - example
+  - sandbox
+  - security
+inputs:
+  - name: who
+    type: string
+    required: false
+    default: world
+    description: The person or agent to greet
+sandbox: true
+permissions:
+  network: false
+  commands:
+    - echo
+  files:
+    read: []
+    write: []
+run:
+  command: "echo Hello, {{who}}! (sandboxed)"

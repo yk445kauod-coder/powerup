@@ -1,0 +1,11 @@
+name: onboarding
+version: 0.1.0
+description: Create a first-week onboarding path that gets a new teammate to a meaningful contribution
+  quickly.
+author: Powerup Library
+category: operations
+tags:
+- operations
+- onboarding
+- team
+kind: skill

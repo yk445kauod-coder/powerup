@@ -1,0 +1,10 @@
+name: release-notes
+version: 0.1.0
+description: Write release notes that tell users what changed, why it matters, and what they must do.
+author: Powerup Library
+category: writing
+tags:
+- writing
+- release
+- changelog
+kind: skill

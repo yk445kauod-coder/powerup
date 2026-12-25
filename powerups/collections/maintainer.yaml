@@ -1,0 +1,12 @@
+name: maintainer
+title: Open-source maintainer
+description: A healthy contributor experience with predictable triage and releases.
+powerups:
+- contribution-guide
+- issue-triage
+- code-review
+- release-community
+- documentation
+- onboarding
+- moderation
+- postmortem

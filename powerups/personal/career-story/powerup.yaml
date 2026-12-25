@@ -1,0 +1,10 @@
+name: career-story
+version: 0.1.0
+description: Shape a truthful career narrative that connects past work to the role you want next.
+author: Powerup Library
+category: personal
+tags:
+- personal
+- career
+- interview
+kind: skill

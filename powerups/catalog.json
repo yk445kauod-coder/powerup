@@ -1,0 +1,1154 @@
+{
+  "categories": [
+    {
+      "count": 4,
+      "name": "ai"
+    },
+    {
+      "count": 4,
+      "name": "architecture"
+    },
+    {
+      "count": 4,
+      "name": "automation"
+    },
+    {
+      "count": 4,
+      "name": "community"
+    },
+    {
+      "count": 4,
+      "name": "creator"
+    },
+    {
+      "count": 4,
+      "name": "data"
+    },
+    {
+      "count": 4,
+      "name": "design"
+    },
+    {
+      "count": 4,
+      "name": "devops"
+    },
+    {
+      "count": 4,
+      "name": "engineering"
+    },
+    {
+      "count": 4,
+      "name": "frontend"
+    },
+    {
+      "count": 4,
+      "name": "mobile"
+    },
+    {
+      "count": 4,
+      "name": "operations"
+    },
+    {
+      "count": 4,
+      "name": "personal"
+    },
+    {
+      "count": 4,
+      "name": "product"
+    },
+    {
+      "count": 4,
+      "name": "quality"
+    },
+    {
+      "count": 4,
+      "name": "research"
+    },
+    {
+      "count": 4,
+      "name": "security"
+    },
+    {
+      "count": 4,
+      "name": "startup"
+    },
+    {
+      "count": 4,
+      "name": "writing"
+    }
+  ],
+  "count": 76,
+  "powerups": [
+    {
+      "category": "ai",
+      "description": "Design an agent with explicit tools, state, permissions, stop conditions, and human checkpoints.",
+      "docPath": "powerups/ai/agent-design/POWERUP.md",
+      "kind": "skill",
+      "name": "agent-design",
+      "path": "powerups/ai/agent-design",
+      "tags": [
+        "ai",
+        "agents",
+        "mcp"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "ai",
+      "description": "Build an evaluation that measures whether an AI feature is correct, safe, and useful for its real users.",
+      "docPath": "powerups/ai/eval-plan/POWERUP.md",
+      "kind": "skill",
+      "name": "eval-plan",
+      "path": "powerups/ai/eval-plan",
+      "tags": [
+        "ai",
+        "evaluation",
+        "quality"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "ai",
+      "description": "Write prompts that specify role, task, context, constraints, evidence, and output shape without brittle tricks.",
+      "docPath": "powerups/ai/prompt-engineering/POWERUP.md",
+      "kind": "skill",
+      "name": "prompt-engineering",
+      "path": "powerups/ai/prompt-engineering",
+      "tags": [
+        "ai",
+        "prompting",
+        "llm"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "ai",
+      "description": "Design retrieval-augmented generation that cites sources, handles missing evidence, and stays fresh.",
+      "docPath": "powerups/ai/rag-design/POWERUP.md",
+      "kind": "skill",
+      "name": "rag-design",
+      "path": "powerups/ai/rag-design",
+      "tags": [
+        "ai",
+        "rag",
+        "retrieval"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "architecture",
+      "description": "Record a durable architecture decision with context, alternatives, consequences, and review date.",
+      "docPath": "powerups/architecture/adr-writer/POWERUP.md",
+      "kind": "skill",
+      "name": "adr-writer",
+      "path": "powerups/architecture/adr-writer",
+      "tags": [
+        "architecture",
+        "adr",
+        "decisions"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "architecture",
+      "description": "Design an HTTP, RPC, or library API that is predictable, versionable, and hard to misuse.",
+      "docPath": "powerups/architecture/api-design/POWERUP.md",
+      "kind": "skill",
+      "name": "api-design",
+      "path": "powerups/architecture/api-design",
+      "tags": [
+        "api",
+        "architecture",
+        "contracts"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "architecture",
+      "description": "Find the real bottleneck in a system and propose measured, reversible scaling work.",
+      "docPath": "powerups/architecture/scalability-review/POWERUP.md",
+      "kind": "skill",
+      "name": "scalability-review",
+      "path": "powerups/architecture/scalability-review",
+      "tags": [
+        "scalability",
+        "performance",
+        "architecture"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "architecture",
+      "description": "Turn a product requirement into a small, operable system design with explicit trade-offs.",
+      "docPath": "powerups/architecture/system-design/POWERUP.md",
+      "kind": "skill",
+      "name": "system-design",
+      "path": "powerups/architecture/system-design",
+      "tags": [
+        "architecture",
+        "systems",
+        "scalability"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "automation",
+      "description": "Summarize the direct dependency tree for Cargo or npm projects.",
+      "docPath": "powerups/automation/dependency-report/POWERUP.md",
+      "kind": "executable",
+      "name": "dependency-report",
+      "path": "powerups/automation/dependency-report",
+      "tags": [
+        "automation",
+        "dependencies",
+        "cargo",
+        "npm",
+        "executable"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "automation",
+      "description": "Print a bounded inventory of files up to two directories deep for a quick repository overview.",
+      "docPath": "powerups/automation/file-inventory/POWERUP.md",
+      "kind": "executable",
+      "name": "file-inventory",
+      "path": "powerups/automation/file-inventory",
+      "tags": [
+        "automation",
+        "repo",
+        "files",
+        "executable"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "automation",
+      "description": "Draft a changelog from recent Git history with a configurable commit count.",
+      "docPath": "powerups/automation/git-changelog/POWERUP.md",
+      "kind": "executable",
+      "name": "git-changelog",
+      "path": "powerups/automation/git-changelog",
+      "tags": [
+        "automation",
+        "git",
+        "changelog",
+        "executable"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "automation",
+      "description": "Scan a repository for TODO, FIXME, HACK, and XXX markers with a bounded output.",
+      "docPath": "powerups/automation/repo-todos/POWERUP.md",
+      "kind": "executable",
+      "name": "repo-todos",
+      "path": "powerups/automation/repo-todos",
+      "tags": [
+        "automation",
+        "repo",
+        "todos",
+        "executable"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "community",
+      "description": "Make it easy for a new contributor to find work, follow standards, and get a review.",
+      "docPath": "powerups/community/contribution-guide/POWERUP.md",
+      "kind": "skill",
+      "name": "contribution-guide",
+      "path": "powerups/community/contribution-guide",
+      "tags": [
+        "community",
+        "open-source",
+        "docs"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "community",
+      "description": "Turn incoming issues into clear, prioritized, reproducible work without burning out maintainers.",
+      "docPath": "powerups/community/issue-triage/POWERUP.md",
+      "kind": "skill",
+      "name": "issue-triage",
+      "path": "powerups/community/issue-triage",
+      "tags": [
+        "community",
+        "triage",
+        "maintenance"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "community",
+      "description": "Set and apply community rules that protect safety, include context, and survive disagreement.",
+      "docPath": "powerups/community/moderation/POWERUP.md",
+      "kind": "skill",
+      "name": "moderation",
+      "path": "powerups/community/moderation",
+      "tags": [
+        "community",
+        "moderation",
+        "governance"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "community",
+      "description": "Prepare a community release that credits contributors, explains changes, and channels feedback.",
+      "docPath": "powerups/community/release-community/POWERUP.md",
+      "kind": "skill",
+      "name": "release-community",
+      "path": "powerups/community/release-community",
+      "tags": [
+        "community",
+        "release",
+        "open-source"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "creator",
+      "description": "Turn one strong idea into multiple channel-native pieces without duplicating the same post everywhere.",
+      "docPath": "powerups/creator/content-repurposing/POWERUP.md",
+      "kind": "skill",
+      "name": "content-repurposing",
+      "path": "powerups/creator/content-repurposing",
+      "tags": [
+        "creator",
+        "content",
+        "distribution"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "creator",
+      "description": "Write a script with a strong opening, clear beats, natural spoken language, and a satisfying close.",
+      "docPath": "powerups/creator/scriptwriting/POWERUP.md",
+      "kind": "skill",
+      "name": "scriptwriting",
+      "path": "powerups/creator/scriptwriting",
+      "tags": [
+        "creator",
+        "script",
+        "storytelling"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "creator",
+      "description": "Design a thumbnail concept that is legible, honest, and clickable at small sizes.",
+      "docPath": "powerups/creator/thumbnail-brief/POWERUP.md",
+      "kind": "skill",
+      "name": "thumbnail-brief",
+      "path": "powerups/creator/thumbnail-brief",
+      "tags": [
+        "creator",
+        "thumbnail",
+        "design"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "creator",
+      "description": "Plan a video with a hook, a shot list, b-roll, captions, and a clear call to action.",
+      "docPath": "powerups/creator/video-shotlist/POWERUP.md",
+      "kind": "skill",
+      "name": "video-shotlist",
+      "path": "powerups/creator/video-shotlist",
+      "tags": [
+        "creator",
+        "video",
+        "storytelling"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "data",
+      "description": "Turn a product question into a measurable analysis plan with definitions, segments, and decision rules.",
+      "docPath": "powerups/data/analytics-plan/POWERUP.md",
+      "kind": "skill",
+      "name": "analytics-plan",
+      "path": "powerups/data/analytics-plan",
+      "tags": [
+        "analytics",
+        "metrics",
+        "product"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "data",
+      "description": "Define and test the freshness, completeness, uniqueness, and validity rules that make a dataset trustworthy.",
+      "docPath": "powerups/data/data-quality/POWERUP.md",
+      "kind": "skill",
+      "name": "data-quality",
+      "path": "powerups/data/data-quality",
+      "tags": [
+        "data-quality",
+        "analytics",
+        "testing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "data",
+      "description": "Review SQL for correctness, performance, transaction safety, and data exposure before it reaches production.",
+      "docPath": "powerups/data/sql-review/POWERUP.md",
+      "kind": "skill",
+      "name": "sql-review",
+      "path": "powerups/data/sql-review",
+      "tags": [
+        "sql",
+        "data",
+        "database"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "data",
+      "description": "Review a chart or dashboard for truthful encoding, readable hierarchy, and the decision it supports.",
+      "docPath": "powerups/data/visualization-review/POWERUP.md",
+      "kind": "skill",
+      "name": "visualization-review",
+      "path": "powerups/data/visualization-review",
+      "tags": [
+        "data-viz",
+        "design",
+        "analytics"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "design",
+      "description": "Define a brand voice that is recognizable, usable across contexts, and grounded in real examples.",
+      "docPath": "powerups/design/brand-voice/POWERUP.md",
+      "kind": "skill",
+      "name": "brand-voice",
+      "path": "powerups/design/brand-voice",
+      "tags": [
+        "design",
+        "brand",
+        "content"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "design",
+      "description": "Write interface copy that helps users understand, decide, and recover without ambiguity.",
+      "docPath": "powerups/design/content-design/POWERUP.md",
+      "kind": "skill",
+      "name": "content-design",
+      "path": "powerups/design/content-design",
+      "tags": [
+        "design",
+        "content",
+        "ux-writing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "design",
+      "description": "Critique visual and interaction design against the task, hierarchy, and user context rather than personal taste.",
+      "docPath": "powerups/design/design-critique/POWERUP.md",
+      "kind": "skill",
+      "name": "design-critique",
+      "path": "powerups/design/design-critique",
+      "tags": [
+        "design",
+        "critique",
+        "ux"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "design",
+      "description": "Map a user journey end to end and remove friction, ambiguity, and unnecessary steps.",
+      "docPath": "powerups/design/ux-flow/POWERUP.md",
+      "kind": "skill",
+      "name": "ux-flow",
+      "path": "powerups/design/ux-flow",
+      "tags": [
+        "ux",
+        "flow",
+        "product"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "devops",
+      "description": "Diagnose a failing CI job from logs and environment differences, then produce a reproducible fix.",
+      "docPath": "powerups/devops/ci-debugging/POWERUP.md",
+      "kind": "skill",
+      "name": "ci-debugging",
+      "path": "powerups/devops/ci-debugging",
+      "tags": [
+        "ci",
+        "devops",
+        "debugging"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "devops",
+      "description": "Review a container image for correctness, size, security, and reproducible builds.",
+      "docPath": "powerups/devops/dockerfile-review/POWERUP.md",
+      "kind": "skill",
+      "name": "dockerfile-review",
+      "path": "powerups/devops/dockerfile-review",
+      "tags": [
+        "docker",
+        "containers",
+        "security"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "devops",
+      "description": "Run a calm incident response that restores service first and preserves evidence for learning.",
+      "docPath": "powerups/devops/incident-response/POWERUP.md",
+      "kind": "skill",
+      "name": "incident-response",
+      "path": "powerups/devops/incident-response",
+      "tags": [
+        "incident",
+        "sre",
+        "operations"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "devops",
+      "description": "Review Kubernetes manifests for safe rollout, resource limits, probes, security, and operability.",
+      "docPath": "powerups/devops/kubernetes-review/POWERUP.md",
+      "kind": "skill",
+      "name": "kubernetes-review",
+      "path": "powerups/devops/kubernetes-review",
+      "tags": [
+        "kubernetes",
+        "devops",
+        "reliability"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "engineering",
+      "description": "Review a change like a careful senior engineer, with evidence and a clear merge verdict.",
+      "docPath": "powerups/engineering/code-review/POWERUP.md",
+      "kind": "skill",
+      "name": "code-review",
+      "path": "powerups/engineering/code-review",
+      "tags": [
+        "coding",
+        "review",
+        "git"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "engineering",
+      "description": "Find the root cause of a bug before proposing a fix, using a reproducible failure and a short hypothesis loop.",
+      "docPath": "powerups/engineering/debugging/POWERUP.md",
+      "kind": "skill",
+      "name": "debugging",
+      "path": "powerups/engineering/debugging",
+      "tags": [
+        "debugging",
+        "reliability",
+        "testing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "engineering",
+      "description": "Improve structure without changing behavior, with a safety net and reviewable steps.",
+      "docPath": "powerups/engineering/refactoring/POWERUP.md",
+      "kind": "skill",
+      "name": "refactoring",
+      "path": "powerups/engineering/refactoring",
+      "tags": [
+        "refactoring",
+        "maintainability",
+        "tests"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "engineering",
+      "description": "Design a test pyramid that catches real failures without turning the suite into a maintenance burden.",
+      "docPath": "powerups/engineering/testing-strategy/POWERUP.md",
+      "kind": "skill",
+      "name": "testing-strategy",
+      "path": "powerups/engineering/testing-strategy",
+      "tags": [
+        "testing",
+        "quality",
+        "ci"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "frontend",
+      "description": "Audit a web interface for WCAG-aligned access, keyboard paths, semantics, and assistive-technology behavior.",
+      "docPath": "powerups/frontend/accessibility-audit/POWERUP.md",
+      "kind": "skill",
+      "name": "accessibility-audit",
+      "path": "powerups/frontend/accessibility-audit",
+      "tags": [
+        "accessibility",
+        "frontend",
+        "wcag"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "frontend",
+      "description": "Extend or review a design system with tokens, components, states, and adoption guidance.",
+      "docPath": "powerups/frontend/design-system/POWERUP.md",
+      "kind": "skill",
+      "name": "design-system",
+      "path": "powerups/frontend/design-system",
+      "tags": [
+        "design-system",
+        "frontend",
+        "tokens"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "frontend",
+      "description": "Make interface motion purposeful, quick, interruptible, and safe for reduced-motion users.",
+      "docPath": "powerups/frontend/motion-review/POWERUP.md",
+      "kind": "skill",
+      "name": "motion-review",
+      "path": "powerups/frontend/motion-review",
+      "tags": [
+        "motion",
+        "frontend",
+        "animation"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "frontend",
+      "description": "Critique an interface against the user job, hierarchy, states, and accessibility instead of taste.",
+      "docPath": "powerups/frontend/ui-review/POWERUP.md",
+      "kind": "skill",
+      "name": "ui-review",
+      "path": "powerups/frontend/ui-review",
+      "tags": [
+        "frontend",
+        "design",
+        "ux"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "mobile",
+      "description": "Write a store listing that is accurate, searchable, and honest about what the app does.",
+      "docPath": "powerups/mobile/app-store-listing/POWERUP.md",
+      "kind": "skill",
+      "name": "app-store-listing",
+      "path": "powerups/mobile/app-store-listing",
+      "tags": [
+        "mobile",
+        "marketing",
+        "app-store"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "mobile",
+      "description": "Review a mobile flow for touch, layout, performance, offline behavior, and platform expectations.",
+      "docPath": "powerups/mobile/mobile-review/POWERUP.md",
+      "kind": "skill",
+      "name": "mobile-review",
+      "path": "powerups/mobile/mobile-review",
+      "tags": [
+        "mobile",
+        "ux",
+        "quality"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "mobile",
+      "description": "Design a mobile experience that remains useful when the network is slow or absent.",
+      "docPath": "powerups/mobile/offline-first/POWERUP.md",
+      "kind": "skill",
+      "name": "offline-first",
+      "path": "powerups/mobile/offline-first",
+      "tags": [
+        "mobile",
+        "offline",
+        "data"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "mobile",
+      "description": "Design notifications that are timely, relevant, permission-respectful, and easy to control.",
+      "docPath": "powerups/mobile/push-notifications/POWERUP.md",
+      "kind": "skill",
+      "name": "push-notifications",
+      "path": "powerups/mobile/push-notifications",
+      "tags": [
+        "mobile",
+        "notifications",
+        "growth"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "operations",
+      "description": "Keep a lightweight log of decisions, context, alternatives, and review dates so teams stop relitigating.",
+      "docPath": "powerups/operations/decision-log/POWERUP.md",
+      "kind": "skill",
+      "name": "decision-log",
+      "path": "powerups/operations/decision-log",
+      "tags": [
+        "operations",
+        "decisions",
+        "documentation"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "operations",
+      "description": "Capture decisions, owners, deadlines, and open questions so a meeting produces action instead of a transcript.",
+      "docPath": "powerups/operations/meeting-notes/POWERUP.md",
+      "kind": "skill",
+      "name": "meeting-notes",
+      "path": "powerups/operations/meeting-notes",
+      "tags": [
+        "operations",
+        "meetings",
+        "notes"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "operations",
+      "description": "Create a first-week onboarding path that gets a new teammate to a meaningful contribution quickly.",
+      "docPath": "powerups/operations/onboarding/POWERUP.md",
+      "kind": "skill",
+      "name": "onboarding",
+      "path": "powerups/operations/onboarding",
+      "tags": [
+        "operations",
+        "onboarding",
+        "team"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "operations",
+      "description": "Write an operational runbook that lets an on-call engineer diagnose and recover a service safely.",
+      "docPath": "powerups/operations/runbook/POWERUP.md",
+      "kind": "skill",
+      "name": "runbook",
+      "path": "powerups/operations/runbook",
+      "tags": [
+        "operations",
+        "runbook",
+        "sre"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "personal",
+      "description": "Shape a truthful career narrative that connects past work to the role you want next.",
+      "docPath": "powerups/personal/career-story/POWERUP.md",
+      "kind": "skill",
+      "name": "career-story",
+      "path": "powerups/personal/career-story",
+      "tags": [
+        "personal",
+        "career",
+        "interview"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "personal",
+      "description": "Design a workday that protects deep work, handles shallow tasks, and ends with a clear stopping point.",
+      "docPath": "powerups/personal/focus-plan/POWERUP.md",
+      "kind": "skill",
+      "name": "focus-plan",
+      "path": "powerups/personal/focus-plan",
+      "tags": [
+        "personal",
+        "focus",
+        "productivity"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "personal",
+      "description": "Turn a skill gap into a realistic practice plan with feedback loops and evidence of progress.",
+      "docPath": "powerups/personal/learning-plan/POWERUP.md",
+      "kind": "skill",
+      "name": "learning-plan",
+      "path": "powerups/personal/learning-plan",
+      "tags": [
+        "personal",
+        "learning",
+        "growth"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "personal",
+      "description": "Prepare a negotiation around interests, constraints, alternatives, and a clear walk-away point.",
+      "docPath": "powerups/personal/negotiation/POWERUP.md",
+      "kind": "skill",
+      "name": "negotiation",
+      "path": "powerups/personal/negotiation",
+      "tags": [
+        "personal",
+        "negotiation",
+        "communication"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "product",
+      "description": "Coordinate a launch across product, engineering, support, marketing, and risk with a rollback path.",
+      "docPath": "powerups/product/launch-plan/POWERUP.md",
+      "kind": "skill",
+      "name": "launch-plan",
+      "path": "powerups/product/launch-plan",
+      "tags": [
+        "product",
+        "launch",
+        "gtm"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "product",
+      "description": "Write a product requirements document that makes the problem, users, scope, and success measurable.",
+      "docPath": "powerups/product/prd-writer/POWERUP.md",
+      "kind": "skill",
+      "name": "prd-writer",
+      "path": "powerups/product/prd-writer",
+      "tags": [
+        "product",
+        "prd",
+        "planning"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "product",
+      "description": "Prioritize a backlog with explicit impact, confidence, effort, risk, and opportunity cost.",
+      "docPath": "powerups/product/prioritization/POWERUP.md",
+      "kind": "skill",
+      "name": "prioritization",
+      "path": "powerups/product/prioritization",
+      "tags": [
+        "product",
+        "prioritization",
+        "roadmap"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "product",
+      "description": "Plan and synthesize user research that answers a decision, not a curiosity.",
+      "docPath": "powerups/product/user-research/POWERUP.md",
+      "kind": "skill",
+      "name": "user-research",
+      "path": "powerups/product/user-research",
+      "tags": [
+        "product",
+        "research",
+        "ux"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "quality",
+      "description": "Review logs, metrics, traces, and alerts for the questions an operator will ask during an incident.",
+      "docPath": "powerups/quality/observability-review/POWERUP.md",
+      "kind": "skill",
+      "name": "observability-review",
+      "path": "powerups/quality/observability-review",
+      "tags": [
+        "quality",
+        "observability",
+        "sre"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "quality",
+      "description": "Measure user-facing performance, locate the bottleneck, and improve it without guessing.",
+      "docPath": "powerups/quality/performance-review/POWERUP.md",
+      "kind": "skill",
+      "name": "performance-review",
+      "path": "powerups/quality/performance-review",
+      "tags": [
+        "quality",
+        "performance",
+        "profiling"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "quality",
+      "description": "Write a blameless postmortem that explains impact, causes, detection, response, and durable follow-ups.",
+      "docPath": "powerups/quality/postmortem/POWERUP.md",
+      "kind": "skill",
+      "name": "postmortem",
+      "path": "powerups/quality/postmortem",
+      "tags": [
+        "quality",
+        "postmortem",
+        "sre"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "quality",
+      "description": "Review tests for whether they would catch the failure they claim to prevent.",
+      "docPath": "powerups/quality/test-review/POWERUP.md",
+      "kind": "skill",
+      "name": "test-review",
+      "path": "powerups/quality/test-review",
+      "tags": [
+        "quality",
+        "testing",
+        "review"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "research",
+      "description": "Compare alternatives on the dimensions that matter to a real buyer or user decision.",
+      "docPath": "powerups/research/competitive-analysis/POWERUP.md",
+      "kind": "skill",
+      "name": "competitive-analysis",
+      "path": "powerups/research/competitive-analysis",
+      "tags": [
+        "research",
+        "competitive",
+        "product"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "research",
+      "description": "Verify factual claims in a draft against primary sources and label uncertainty precisely.",
+      "docPath": "powerups/research/fact-check/POWERUP.md",
+      "kind": "skill",
+      "name": "fact-check",
+      "path": "powerups/research/fact-check",
+      "tags": [
+        "research",
+        "fact-check",
+        "writing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "research",
+      "description": "Survey a technical or academic topic with a reproducible search, synthesis, and gap analysis.",
+      "docPath": "powerups/research/literature-review/POWERUP.md",
+      "kind": "skill",
+      "name": "literature-review",
+      "path": "powerups/research/literature-review",
+      "tags": [
+        "research",
+        "literature",
+        "academic"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "research",
+      "description": "Turn an open question into a focused brief with sources, scope, and a decision-ready synthesis.",
+      "docPath": "powerups/research/research-brief/POWERUP.md",
+      "kind": "skill",
+      "name": "research-brief",
+      "path": "powerups/research/research-brief",
+      "tags": [
+        "research",
+        "brief",
+        "analysis"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "security",
+      "description": "Assess third-party dependencies for known vulnerabilities, maintenance risk, and supply-chain exposure.",
+      "docPath": "powerups/security/dependency-audit/POWERUP.md",
+      "kind": "skill",
+      "name": "dependency-audit",
+      "path": "powerups/security/dependency-audit",
+      "tags": [
+        "security",
+        "dependencies",
+        "supply-chain"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "security",
+      "description": "Find secret handling risks and replace them with scoped, rotated, auditable access.",
+      "docPath": "powerups/security/secrets-hygiene/POWERUP.md",
+      "kind": "skill",
+      "name": "secrets-hygiene",
+      "path": "powerups/security/secrets-hygiene",
+      "tags": [
+        "security",
+        "secrets",
+        "credentials"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "security",
+      "description": "Review a change for real security boundaries, exploit paths, and missing controls.",
+      "docPath": "powerups/security/security-review/POWERUP.md",
+      "kind": "skill",
+      "name": "security-review",
+      "path": "powerups/security/security-review",
+      "tags": [
+        "security",
+        "review",
+        "appsec"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "security",
+      "description": "Model a feature or system with assets, actors, trust boundaries, threats, and concrete mitigations.",
+      "docPath": "powerups/security/threat-model/POWERUP.md",
+      "kind": "skill",
+      "name": "threat-model",
+      "path": "powerups/security/threat-model",
+      "tags": [
+        "security",
+        "threat-model",
+        "architecture"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "startup",
+      "description": "Build a fundraising narrative and process around evidence, milestones, and realistic use of funds.",
+      "docPath": "powerups/startup/fundraising/POWERUP.md",
+      "kind": "skill",
+      "name": "fundraising",
+      "path": "powerups/startup/fundraising",
+      "tags": [
+        "startup",
+        "fundraising",
+        "business"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "startup",
+      "description": "Choose a first market, channel, message, and sales motion that fit the product and buyer.",
+      "docPath": "powerups/startup/go-to-market/POWERUP.md",
+      "kind": "skill",
+      "name": "go-to-market",
+      "path": "powerups/startup/go-to-market",
+      "tags": [
+        "startup",
+        "gtm",
+        "marketing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "startup",
+      "description": "Design pricing around value, segment willingness to pay, costs, and a testable packaging model.",
+      "docPath": "powerups/startup/pricing/POWERUP.md",
+      "kind": "skill",
+      "name": "pricing",
+      "path": "powerups/startup/pricing",
+      "tags": [
+        "startup",
+        "pricing",
+        "business"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "startup",
+      "description": "Test whether a real customer will change behavior before you build a large product.",
+      "docPath": "powerups/startup/startup-validation/POWERUP.md",
+      "kind": "skill",
+      "name": "startup-validation",
+      "path": "powerups/startup/startup-validation",
+      "tags": [
+        "startup",
+        "validation",
+        "product"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "writing",
+      "description": "Build documentation that is easy to find, easy to trust, and easy to keep current.",
+      "docPath": "powerups/writing/documentation/POWERUP.md",
+      "kind": "skill",
+      "name": "documentation",
+      "path": "powerups/writing/documentation",
+      "tags": [
+        "docs",
+        "writing",
+        "developer-experience"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "writing",
+      "description": "Edit a draft for clarity, structure, tone, and correctness without erasing the author voice.",
+      "docPath": "powerups/writing/editing/POWERUP.md",
+      "kind": "skill",
+      "name": "editing",
+      "path": "powerups/writing/editing",
+      "tags": [
+        "writing",
+        "editing",
+        "communication"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "writing",
+      "description": "Write release notes that tell users what changed, why it matters, and what they must do.",
+      "docPath": "powerups/writing/release-notes/POWERUP.md",
+      "kind": "skill",
+      "name": "release-notes",
+      "path": "powerups/writing/release-notes",
+      "tags": [
+        "writing",
+        "release",
+        "changelog"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "writing",
+      "description": "Turn complex technical work into clear prose that a specific reader can act on.",
+      "docPath": "powerups/writing/technical-writing/POWERUP.md",
+      "kind": "skill",
+      "name": "technical-writing",
+      "path": "powerups/writing/technical-writing",
+      "tags": [
+        "writing",
+        "docs",
+        "communication"
+      ],
+      "version": "0.1.0"
+    }
+  ],
+  "problems": [],
+  "root": "powerups"
+}

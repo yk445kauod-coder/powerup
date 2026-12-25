@@ -1,0 +1,10 @@
+name: go-to-market
+version: 0.1.0
+description: Choose a first market, channel, message, and sales motion that fit the product and buyer.
+author: Powerup Library
+category: startup
+tags:
+- startup
+- gtm
+- marketing
+kind: skill

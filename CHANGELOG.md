@@ -6,6 +6,61 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
+### Added
+
+- A validated Powerup Library with 76 reusable powerups across 19 categories,
+  including executable Git/repository automation. See `powerups/CATALOG.md`.
+- Eight curated collections for shipping, full-stack work, AI teams, startups,
+  content, security, maintainers, and engineering managers.
+- `powerup catalog [path]` with human, Markdown, and JSON output; duplicate
+  detection; and CI-friendly exit codes.
+- `--category` on `powerup new`, and the `category` manifest field.
+- Recursive discovery under `./powerups/<category>/<name>` for list, show, run,
+  search, install, and MCP tools.
+- `powerup list --category/--tag/--kind` and local `powerup search` without a
+  remote registry.
+- A catalog test suite and CI check that fail on invalid, duplicate, or
+  collection-referenced-missing powerups.
+
+### Changed
+
+- `powerup list` now shows the catalog category and discovers nested entries.
+- `powerup search` searches locally by default and switches to a remote registry
+  only when `--registry` or `POWERUP_REGISTRY` is set.
+- JSON output for list, search, show, catalog, and MCP includes categories.
+- The 76-entry library is validated as part of the release workflow.
+
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- Ed25519 package signing: `powerup key generate`, `powerup key show`,
+  `powerup sign`, and `powerup verify --public-key/--require-signature` with
+  detached `.sig` sidecars.
+- Remote registries: `powerup search`, registry-aware
+  `powerup install <name> --registry <url>`, relative download URLs, checksum
+  pinning, and signed registry entries with `publicKey` and `signature`.
+- `powerup install` accepts `http(s)://` and `file://` URLs and refuses remote
+  installs without a checksum.
+- Explicit runtime permissions (`network`, `files.read`, `files.write`,
+  `commands`) and a Linux Landlock + seccomp sandbox activated by
+  `sandbox: true` or `powerup run --sandbox`.
+- `examples/sandboxed-hello` demonstrates a minimal capability policy.
+- `doctor` reports the sandbox backend and `POWERUP_REGISTRY`.
+
+### Changed
+
+- Manifest validation warns when permissions are declared without a sandbox and
+  rejects parent-directory permission paths, command lines in the executable
+  allowlist, and commands outside the allowlist.
+- `show` exposes sandbox and permission details in human and JSON output; MCP
+  `show` returns the same fields.
+- Security posture: sandboxing uses Landlock ABI v4 with a hard
+  compatibility requirement, plus seccomp network denial when network is not
+  granted. Unsupported platforms fail closed.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

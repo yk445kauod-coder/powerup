@@ -1,0 +1,10 @@
+name: push-notifications
+version: 0.1.0
+description: Design notifications that are timely, relevant, permission-respectful, and easy to control.
+author: Powerup Library
+category: mobile
+tags:
+- mobile
+- notifications
+- growth
+kind: skill

@@ -1,0 +1,10 @@
+name: offline-first
+version: 0.1.0
+description: Design a mobile experience that remains useful when the network is slow or absent.
+author: Powerup Library
+category: mobile
+tags:
+- mobile
+- offline
+- data
+kind: skill

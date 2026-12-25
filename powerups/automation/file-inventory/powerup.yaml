@@ -1,0 +1,19 @@
+name: file-inventory
+version: 0.1.0
+description: Print a bounded inventory of files up to two directories deep for a quick repository overview.
+author: Powerup Library
+category: automation
+tags:
+- automation
+- repo
+- files
+- executable
+kind: executable
+inputs:
+- name: limit
+  type: integer
+  required: false
+  default: 80
+  description: Maximum files to print.
+run:
+  command: sh -c 'find . -maxdepth 2 -type f -not -path "./.git/*" | sort | head -n {{limit}}'

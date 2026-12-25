@@ -1,0 +1,10 @@
+name: issue-triage
+version: 0.1.0
+description: Turn incoming issues into clear, prioritized, reproducible work without burning out maintainers.
+author: Powerup Library
+category: community
+tags:
+- community
+- triage
+- maintenance
+kind: skill

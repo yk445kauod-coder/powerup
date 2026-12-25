@@ -1,0 +1,11 @@
+name: decision-log
+version: 0.1.0
+description: Keep a lightweight log of decisions, context, alternatives, and review dates so teams stop
+  relitigating.
+author: Powerup Library
+category: operations
+tags:
+- operations
+- decisions
+- documentation
+kind: skill

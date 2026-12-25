@@ -45,6 +45,14 @@ impl Paths {
         self.base_dir.join(PROJECT_DIR_NAME)
     }
 
+    pub fn keys_dir(&self) -> PathBuf {
+        self.base_dir.join("keys")
+    }
+
+    pub fn default_key_path(&self) -> PathBuf {
+        self.keys_dir().join("default.key")
+    }
+
     pub fn local_powerups_dir(&self) -> PathBuf {
         self.project_dir.join(PROJECT_DIR_NAME)
     }

@@ -1,0 +1,19 @@
+name: git-changelog
+version: 0.1.0
+description: Draft a changelog from recent Git history with a configurable commit count.
+author: Powerup Library
+category: automation
+tags:
+- automation
+- git
+- changelog
+- executable
+kind: executable
+inputs:
+- name: count
+  type: integer
+  required: false
+  default: 20
+  description: Number of recent commits to print.
+run:
+  command: git log --oneline -n {{count}}

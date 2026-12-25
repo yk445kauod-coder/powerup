@@ -1,0 +1,10 @@
+name: scalability-review
+version: 0.1.0
+description: Find the real bottleneck in a system and propose measured, reversible scaling work.
+author: Powerup Library
+category: architecture
+tags:
+- scalability
+- performance
+- architecture
+kind: skill

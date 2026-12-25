@@ -384,6 +384,24 @@ fn settings_checks() -> Vec<Check> {
 
     checks.push(Check::ok("MCP transport", "stdio (`powerup mcp`)"));
 
+    let sandbox = powerup_core::sandbox_backend();
+    if sandbox == "unsupported" {
+        checks.push(
+            Check::warn("sandbox", "no backend in this build")
+                .hint("sandboxed powerups need Linux 6.7+; run them without sandbox elsewhere"),
+        );
+    } else {
+        checks.push(Check::ok("sandbox", sandbox));
+    }
+
+    match env::var("POWERUP_REGISTRY") {
+        Ok(value) if !value.is_empty() => checks.push(Check::ok("POWERUP_REGISTRY", value)),
+        _ => checks.push(Check::ok(
+            "POWERUP_REGISTRY",
+            "not set (use --registry for search and install)",
+        )),
+    }
+
     checks
 }
 

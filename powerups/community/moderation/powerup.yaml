@@ -1,0 +1,10 @@
+name: moderation
+version: 0.1.0
+description: Set and apply community rules that protect safety, include context, and survive disagreement.
+author: Powerup Library
+category: community
+tags:
+- community
+- moderation
+- governance
+kind: skill

@@ -412,3 +412,43 @@ fn rejects_env_templates_for_undeclared_inputs() {
         messages(&report)
     );
 }
+
+#[test]
+fn accepts_sandbox_permissions_when_the_command_is_allowed() {
+    let yaml = manifest("hello-powerup", "  []", "\"sh -c 'echo hi'\"")
+        .replace("run:\n", "sandbox: true\npermissions:\n  network: false\n  commands:\n    - sh\n  files:\n    read:\n      - .\n    write:\n      - .\nrun:\n");
+    let report = validate(&yaml, "# hello-powerup\n");
+    assert!(report.is_valid(), "{}", messages(&report));
+    assert_eq!(report.warning_count(), 0);
+}
+
+#[test]
+fn warns_when_permissions_are_declared_without_sandbox() {
+    let yaml = manifest("hello-powerup", "  []", "\"echo hi\"")
+        .replace("run:\n", "permissions:\n  network: true\nrun:\n");
+    let report = validate(&yaml, "# hello-powerup\n");
+    assert!(report.is_valid());
+    assert!(messages(&report).contains("sandbox is false"));
+}
+
+#[test]
+fn rejects_a_command_outside_permissions_commands() {
+    let yaml = manifest("hello-powerup", "  []", "\"sh -c 'echo hi'\"").replace(
+        "run:\n",
+        "sandbox: true\npermissions:\n  commands:\n    - echo\nrun:\n",
+    );
+    let report = validate(&yaml, "# hello-powerup\n");
+    assert!(!report.is_valid());
+    assert!(messages(&report).contains("not allowed by permissions.commands"));
+}
+
+#[test]
+fn rejects_parent_directory_permission_paths() {
+    let yaml = manifest("hello-powerup", "  []", "\"echo hi\"").replace(
+        "run:\n",
+        "sandbox: true\npermissions:\n  files:\n    write:\n      - ../outside\nrun:\n",
+    );
+    let report = validate(&yaml, "# hello-powerup\n");
+    assert!(!report.is_valid());
+    assert!(messages(&report).contains("must not contain `..`"));
+}

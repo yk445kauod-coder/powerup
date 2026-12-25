@@ -1,0 +1,10 @@
+name: api-design
+version: 0.1.0
+description: Design an HTTP, RPC, or library API that is predictable, versionable, and hard to misuse.
+author: Powerup Library
+category: architecture
+tags:
+- api
+- architecture
+- contracts
+kind: skill

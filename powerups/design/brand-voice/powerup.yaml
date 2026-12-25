@@ -1,0 +1,10 @@
+name: brand-voice
+version: 0.1.0
+description: Define a brand voice that is recognizable, usable across contexts, and grounded in real examples.
+author: Powerup Library
+category: design
+tags:
+- design
+- brand
+- content
+kind: skill

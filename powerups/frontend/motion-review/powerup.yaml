@@ -1,0 +1,10 @@
+name: motion-review
+version: 0.1.0
+description: Make interface motion purposeful, quick, interruptible, and safe for reduced-motion users.
+author: Powerup Library
+category: frontend
+tags:
+- motion
+- frontend
+- animation
+kind: skill

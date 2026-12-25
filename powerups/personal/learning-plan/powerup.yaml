@@ -1,0 +1,10 @@
+name: learning-plan
+version: 0.1.0
+description: Turn a skill gap into a realistic practice plan with feedback loops and evidence of progress.
+author: Powerup Library
+category: personal
+tags:
+- personal
+- learning
+- growth
+kind: skill

@@ -1,0 +1,11 @@
+name: dependency-audit
+version: 0.1.0
+description: Assess third-party dependencies for known vulnerabilities, maintenance risk, and supply-chain
+  exposure.
+author: Powerup Library
+category: security
+tags:
+- security
+- dependencies
+- supply-chain
+kind: skill

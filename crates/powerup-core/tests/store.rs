@@ -151,6 +151,26 @@ fn resolves_a_relative_path() {
 }
 
 #[test]
+fn resolves_nested_catalog_entries_by_name_and_category_path() {
+    let dir = tempdir().unwrap();
+    let base = dir.path().join("home");
+    let project = dir.path().join("project");
+    let nested = write_powerup(
+        &project.join("powerups").join("security").join("nested"),
+        "nested",
+    );
+
+    let store = store(&base, &project);
+    assert_eq!(store.resolve("nested").unwrap().root(), nested);
+    assert_eq!(store.resolve("security/nested").unwrap().root(), nested);
+    assert_eq!(
+        store.resolve("nested").unwrap().category(),
+        "security",
+        "recursive resolution should carry the inferred category"
+    );
+}
+
+#[test]
 fn reports_a_missing_powerup_with_every_searched_path() {
     let dir = tempdir().unwrap();
     let base = dir.path().join("home");

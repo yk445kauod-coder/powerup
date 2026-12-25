@@ -65,6 +65,21 @@ jobs:
           for dir in examples/*/; do
             ./target/debug/powerup validate "$dir"
           done
+      - name: Validate the Powerup Library
+        run: |
+          set -euo pipefail
+          ./target/debug/powerup catalog powerups
+          ./target/debug/powerup --json catalog powerups > "$RUNNER_TEMP/catalog.json"
+          python3 - "$RUNNER_TEMP/catalog.json" <<'PY'
+          import json, sys
+          catalog = json.load(open(sys.argv[1], encoding="utf-8"))
+          assert catalog["count"] >= 70, catalog["count"]
+          assert len(catalog["categories"]) >= 15, catalog["categories"]
+          assert not catalog["problems"], catalog["problems"]
+          print(f'{catalog["count"]} powerups in {len(catalog["categories"])} categories')
+          PY
+      - name: Run an executable automation powerup
+        run: ./target/debug/powerup run git-changelog --input count=5
       - name: Run the executable example
         run: ./target/debug/powerup run examples/hello-powerup --input who=CI
       - name: Round-trip a skill

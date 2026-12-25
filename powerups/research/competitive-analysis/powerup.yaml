@@ -1,0 +1,10 @@
+name: competitive-analysis
+version: 0.1.0
+description: Compare alternatives on the dimensions that matter to a real buyer or user decision.
+author: Powerup Library
+category: research
+tags:
+- research
+- competitive
+- product
+kind: skill

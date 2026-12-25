@@ -1,0 +1,10 @@
+name: test-review
+version: 0.1.0
+description: Review tests for whether they would catch the failure they claim to prevent.
+author: Powerup Library
+category: quality
+tags:
+- quality
+- testing
+- review
+kind: skill

@@ -1,0 +1,10 @@
+name: threat-model
+version: 0.1.0
+description: Model a feature or system with assets, actors, trust boundaries, threats, and concrete mitigations.
+author: Powerup Library
+category: security
+tags:
+- security
+- threat-model
+- architecture
+kind: skill

@@ -14,6 +14,7 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
             "name": powerup.name(),
             "version": powerup.version(),
             "description": powerup.description(),
+            "category": powerup.category(),
             "kind": powerup.manifest().kind.as_str(),
             "source": source_label(store, &powerup),
             "root": powerup.root().display().to_string(),
@@ -34,6 +35,7 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
 
     field(printer, "Version", powerup.version());
     field(printer, "Kind", powerup.manifest().kind);
+    field(printer, "Category", powerup.category());
     field(printer, "Description", powerup.description());
     field(printer, "Source", source_label(store, &powerup));
     field(printer, "Manifest", powerup.manifest_path().display());
@@ -65,6 +67,55 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
             .run_command()
             .unwrap_or("(none: instruction-only skill)"),
     );
+    if powerup.manifest().sandbox {
+        let backend = powerup_core::sandbox_backend();
+        field(
+            printer,
+            "Sandbox",
+            if backend == "unsupported" {
+                "requested (unsupported on this platform)".to_owned()
+            } else {
+                format!("enabled ({backend})")
+            },
+        );
+        if let Some(permissions) = &powerup.manifest().permissions {
+            let network = if permissions.network {
+                "network"
+            } else {
+                "no network"
+            };
+            let read = permissions
+                .files
+                .read
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let write = permissions
+                .files
+                .write
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let commands = if permissions.commands.is_empty() {
+                "declared command".to_owned()
+            } else {
+                permissions.commands.join(", ")
+            };
+            field(
+                printer,
+                "Permissions",
+                format!(
+                    "{network}; read: {}; write: {}; commands: {commands}",
+                    if read.is_empty() { "none" } else { &read },
+                    if write.is_empty() { "none" } else { &write }
+                ),
+            );
+        }
+    } else if powerup.manifest().permissions.is_some() {
+        field(printer, "Sandbox", "disabled (permissions ignored)");
+    }
     if let Some(run) = &powerup.manifest().run {
         if let Some(seconds) = run.timeout_seconds {
             field(printer, "Timeout", format!("{seconds}s"));

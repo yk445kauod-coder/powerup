@@ -1,0 +1,10 @@
+name: dockerfile-review
+version: 0.1.0
+description: Review a container image for correctness, size, security, and reproducible builds.
+author: Powerup Library
+category: devops
+tags:
+- docker
+- containers
+- security
+kind: skill

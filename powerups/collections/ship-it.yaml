@@ -1,0 +1,12 @@
+name: ship-it
+title: Ship it
+description: A complete loop for a change that must reach users safely.
+powerups:
+- code-review
+- debugging
+- testing-strategy
+- ci-debugging
+- security-review
+- release-notes
+- postmortem
+- incident-response

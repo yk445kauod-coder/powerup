@@ -1,0 +1,11 @@
+name: data-quality
+version: 0.1.0
+description: Define and test the freshness, completeness, uniqueness, and validity rules that make a dataset
+  trustworthy.
+author: Powerup Library
+category: data
+tags:
+- data-quality
+- analytics
+- testing
+kind: skill

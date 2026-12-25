@@ -1,0 +1,10 @@
+name: agent-design
+version: 0.1.0
+description: Design an agent with explicit tools, state, permissions, stop conditions, and human checkpoints.
+author: Powerup Library
+category: ai
+tags:
+- ai
+- agents
+- mcp
+kind: skill

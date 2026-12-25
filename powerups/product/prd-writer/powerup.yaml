@@ -1,0 +1,10 @@
+name: prd-writer
+version: 0.1.0
+description: Write a product requirements document that makes the problem, users, scope, and success measurable.
+author: Powerup Library
+category: product
+tags:
+- product
+- prd
+- planning
+kind: skill

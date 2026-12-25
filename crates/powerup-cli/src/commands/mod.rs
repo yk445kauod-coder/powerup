@@ -1,12 +1,16 @@
+pub mod catalog;
 pub mod doctor;
 pub mod export;
 pub mod import;
 pub mod install;
 pub mod integrate;
+pub mod key;
 pub mod list;
 pub mod new;
 pub mod pack;
 pub mod run;
+pub mod search;
 pub mod show;
+pub mod sign;
 pub mod validate;
 pub mod verify;

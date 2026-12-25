@@ -70,6 +70,8 @@ pub struct RunOptions {
     pub capture: bool,
     /// Directory the command runs in; inherited when `None`.
     pub cwd: Option<PathBuf>,
+    /// Request the sandbox even when the manifest did not opt in.
+    pub sandbox: bool,
 }
 
 impl RunOptions {
@@ -207,6 +209,13 @@ fn build_command(
 
     if let Some(cwd) = &options.cwd {
         command.current_dir(cwd);
+    }
+
+    if powerup.manifest().sandbox || options.sandbox {
+        let permissions = powerup.manifest().permissions.clone().unwrap_or_default();
+        let policy =
+            crate::sandbox::SandboxPolicy::new(powerup, &permissions, program, options.cwd.clone());
+        crate::sandbox::apply(&mut command, &policy)?;
     }
 
     if options.capture {

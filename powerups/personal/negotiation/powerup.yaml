@@ -1,0 +1,11 @@
+name: negotiation
+version: 0.1.0
+description: Prepare a negotiation around interests, constraints, alternatives, and a clear walk-away
+  point.
+author: Powerup Library
+category: personal
+tags:
+- personal
+- negotiation
+- communication
+kind: skill

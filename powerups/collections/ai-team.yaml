@@ -1,0 +1,12 @@
+name: ai-team
+title: AI product team
+description: Build AI features with retrieval, agents, evaluation, and safety from the start.
+powerups:
+- prompt-engineering
+- rag-design
+- agent-design
+- eval-plan
+- data-quality
+- observability-review
+- security-review
+- threat-model

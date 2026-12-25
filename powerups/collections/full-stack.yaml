@@ -1,0 +1,12 @@
+name: full-stack
+title: Full-stack product team
+description: The product surface from interface and API to data and mobile.
+powerups:
+- ui-review
+- accessibility-audit
+- design-system
+- api-design
+- sql-review
+- performance-review
+- mobile-review
+- offline-first

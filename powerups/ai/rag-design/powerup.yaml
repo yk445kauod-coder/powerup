@@ -1,0 +1,11 @@
+name: rag-design
+version: 0.1.0
+description: Design retrieval-augmented generation that cites sources, handles missing evidence, and stays
+  fresh.
+author: Powerup Library
+category: ai
+tags:
+- ai
+- rag
+- retrieval
+kind: skill

@@ -1,0 +1,10 @@
+name: technical-writing
+version: 0.1.0
+description: Turn complex technical work into clear prose that a specific reader can act on.
+author: Powerup Library
+category: writing
+tags:
+- writing
+- docs
+- communication
+kind: skill

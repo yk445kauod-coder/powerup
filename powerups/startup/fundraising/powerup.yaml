@@ -1,0 +1,11 @@
+name: fundraising
+version: 0.1.0
+description: Build a fundraising narrative and process around evidence, milestones, and realistic use
+  of funds.
+author: Powerup Library
+category: startup
+tags:
+- startup
+- fundraising
+- business
+kind: skill

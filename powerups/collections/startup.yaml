@@ -1,0 +1,12 @@
+name: startup
+title: Startup launch
+description: Validate the problem, choose a market, and tell a coherent story.
+powerups:
+- startup-validation
+- pricing
+- fundraising
+- go-to-market
+- prd-writer
+- user-research
+- launch-plan
+- technical-writing

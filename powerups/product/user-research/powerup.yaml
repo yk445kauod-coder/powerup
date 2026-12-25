@@ -1,0 +1,10 @@
+name: user-research
+version: 0.1.0
+description: Plan and synthesize user research that answers a decision, not a curiosity.
+author: Powerup Library
+category: product
+tags:
+- product
+- research
+- ux
+kind: skill

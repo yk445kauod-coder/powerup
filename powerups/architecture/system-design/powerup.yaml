@@ -1,0 +1,10 @@
+name: system-design
+version: 0.1.0
+description: Turn a product requirement into a small, operable system design with explicit trade-offs.
+author: Powerup Library
+category: architecture
+tags:
+- architecture
+- systems
+- scalability
+kind: skill

@@ -1,0 +1,11 @@
+name: accessibility-audit
+version: 0.1.0
+description: Audit a web interface for WCAG-aligned access, keyboard paths, semantics, and assistive-technology
+  behavior.
+author: Powerup Library
+category: frontend
+tags:
+- accessibility
+- frontend
+- wcag
+kind: skill

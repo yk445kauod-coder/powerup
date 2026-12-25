@@ -1,0 +1,11 @@
+name: debugging
+version: 0.1.0
+description: Find the root cause of a bug before proposing a fix, using a reproducible failure and a short
+  hypothesis loop.
+author: Powerup Library
+category: engineering
+tags:
+- debugging
+- reliability
+- testing
+kind: skill

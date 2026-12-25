@@ -1,0 +1,10 @@
+name: content-design
+version: 0.1.0
+description: Write interface copy that helps users understand, decide, and recover without ambiguity.
+author: Powerup Library
+category: design
+tags:
+- design
+- content
+- ux-writing
+kind: skill

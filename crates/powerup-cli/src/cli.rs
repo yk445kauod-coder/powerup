@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{ArgAction, Parser, Subcommand};
+use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 
 const ABOUT: &str = "Create, validate, share and run reusable powerups";
 const LONG_ABOUT: &str = "Powerup is a small, self-contained unit that people and AI agents can inspect, validate and run. Executable powerups run a command; skill powerups carry Agent Skills compatible instructions, scripts and references.";
@@ -12,6 +12,9 @@ const AFTER_HELP: &str = "Examples:
   powerup pack hello-powerup
   powerup verify ./hello-powerup-0.1.0.powerup.tar.gz
   powerup install ./hello-powerup-0.1.0.powerup.tar.gz
+  powerup search pricing --registry https://example.com/powerups.json
+  powerup key generate
+  powerup sign ./hello-powerup-0.1.0.powerup.tar.gz
   powerup integrate .
   powerup import skill ./SKILL.md
   powerup export skill hello-powerup
@@ -54,10 +57,40 @@ pub enum Command {
         /// Create an instruction-only skill powerup instead of an executable
         #[arg(long)]
         skill: bool,
+
+        /// Catalog category such as engineering, security or writing
+        #[arg(long)]
+        category: Option<String>,
     },
 
     /// List powerups from ./powerups and ~/.powerup/powerups
-    List,
+    List {
+        /// Only show this category
+        #[arg(long)]
+        category: Option<String>,
+
+        /// Only show powerups with this tag
+        #[arg(long)]
+        tag: Option<String>,
+
+        /// Only show executable or skill powerups
+        #[arg(long, value_enum)]
+        kind: Option<KindArg>,
+    },
+
+    /// Inspect and index a powerup repository catalog
+    Catalog {
+        /// Catalog root (defaults to ./powerups)
+        path: Option<PathBuf>,
+
+        /// Write the catalog to a file; .md is Markdown, otherwise JSON
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Print a Markdown catalog instead of the grouped terminal view
+        #[arg(long)]
+        markdown: bool,
+    },
 
     /// Show a powerup's manifest, inputs and POWERUP.md
     Show {
@@ -79,6 +112,10 @@ pub enum Command {
         /// Input as KEY=VALUE (repeatable)
         #[arg(short = 'i', long = "input", value_name = "KEY=VALUE", action = ArgAction::Append)]
         input: Vec<String>,
+
+        /// Enforce the manifest's permissions with the platform sandbox
+        #[arg(long)]
+        sandbox: bool,
     },
 
     /// Pack a powerup into a portable .powerup.tar.gz archive
@@ -103,12 +140,86 @@ pub enum Command {
         /// Expected SHA-256 hex digest (defaults to the .sha256 sidecar)
         #[arg(long)]
         sha256: Option<String>,
+
+        /// Signature sidecar (defaults to <pack>.sig when present)
+        #[arg(long)]
+        signature: Option<PathBuf>,
+
+        /// Require a valid signature by this Ed25519 public key
+        #[arg(long)]
+        public_key: Option<String>,
+
+        /// Fail if the pack has no signature sidecar
+        #[arg(long)]
+        require_signature: bool,
     },
 
-    /// Install a powerup directory or .powerup.tar.gz pack into ~/.powerup/powerups
-    Install {
-        /// Powerup directory or powerup.yaml path
+    /// Generate, inspect and manage Ed25519 signing keys
+    Key {
+        #[command(subcommand)]
+        command: KeyCommand,
+    },
+
+    /// Sign a portable powerup pack with an Ed25519 key
+    Sign {
+        /// Archive to sign
         path: PathBuf,
+
+        /// Private key file (defaults to ~/.powerup/keys/default.key)
+        #[arg(short, long)]
+        key: Option<PathBuf>,
+
+        /// Signature output (defaults to <pack>.sig)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Replace an existing signature file
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Search a remote registry index
+    Search {
+        /// Search term (empty lists the local or remote catalog)
+        query: Option<String>,
+
+        /// Registry index URL (or set POWERUP_REGISTRY); omit to search locally
+        #[arg(long, env = "POWERUP_REGISTRY")]
+        registry: Option<String>,
+
+        /// Maximum number of results to show
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+
+        /// Only search this category (local search)
+        #[arg(long)]
+        category: Option<String>,
+
+        /// Only search powerups with this tag (local search)
+        #[arg(long)]
+        tag: Option<String>,
+
+        /// Only search executable or skill powerups (local search)
+        #[arg(long, value_enum)]
+        kind: Option<KindArg>,
+    },
+
+    /// Install a directory, pack, URL, or registry name into ~/.powerup/powerups
+    Install {
+        /// Powerup directory, pack path, http(s)/file URL, or registry name
+        target: String,
+
+        /// Expected SHA-256 hex digest (remote installs require one)
+        #[arg(long)]
+        sha256: Option<String>,
+
+        /// Registry index used when target is a name (or set POWERUP_REGISTRY)
+        #[arg(long, env = "POWERUP_REGISTRY")]
+        registry: Option<String>,
+
+        /// Exact registry version (latest when omitted)
+        #[arg(long)]
+        version: Option<String>,
 
         /// Replace an existing installed powerup
         #[arg(long)]
@@ -142,6 +253,42 @@ pub enum Command {
 
     /// Run the Model Context Protocol server over stdio
     Mcp,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum KindArg {
+    Executable,
+    Skill,
+}
+
+impl KindArg {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Executable => "executable",
+            Self::Skill => "skill",
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KeyCommand {
+    /// Generate a new Ed25519 key pair
+    Generate {
+        /// Private key path (defaults to ~/.powerup/keys/default.key)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Replace an existing key
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Print the public key for a private key
+    Show {
+        /// Private key path (defaults to ~/.powerup/keys/default.key)
+        #[arg(short, long)]
+        key: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

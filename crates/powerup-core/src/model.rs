@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_yaml::Value;
@@ -23,6 +24,9 @@ pub struct Manifest {
     pub author: String,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Optional catalog category, for example `security` or `frontend`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub category: String,
     #[serde(default)]
     pub inputs: Vec<InputSpec>,
     /// Executable powerups run a command. Skill-only powerups carry instructions
@@ -31,6 +35,13 @@ pub struct Manifest {
     pub run: Option<RunSpec>,
     #[serde(default, skip_serializing_if = "PowerupKind::is_default")]
     pub kind: PowerupKind,
+    /// Opt in to capability-gated execution.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sandbox: bool,
+    /// Capabilities the sandbox grants. Omitted means deny network and writes,
+    /// read only the powerup directory and the system runtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<Permissions>,
 }
 
 impl Manifest {
@@ -51,6 +62,15 @@ impl Manifest {
             .iter()
             .map(|input| input.name.as_str())
             .collect()
+    }
+
+    /// The catalog category, or `uncategorized` when absent.
+    pub fn category_label(&self) -> &str {
+        if self.category.is_empty() {
+            "uncategorized"
+        } else {
+            &self.category
+        }
     }
 
     pub fn run_command(&self) -> Option<&str> {
@@ -263,5 +283,42 @@ fn scalar_label(value: &Value) -> &'static str {
         Value::Sequence(_) => "list",
         Value::Mapping(_) => "mapping",
         Value::Tagged(_) => "tagged value",
+    }
+}
+
+/// Capabilities a sandboxed powerup asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permissions {
+    /// Allow outbound and listening sockets.
+    #[serde(default)]
+    pub network: bool,
+    /// Filesystem access, resolved relative to the powerup directory when not absolute.
+    #[serde(default, skip_serializing_if = "FilePermissions::is_empty")]
+    pub files: FilePermissions,
+    /// Executables the child may start. Empty means only the declared command;
+    /// `*` means any executable readable in the sandbox.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<String>,
+}
+
+impl Permissions {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FilePermissions {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write: Vec<PathBuf>,
+}
+
+impl FilePermissions {
+    pub fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.write.is_empty()
     }
 }

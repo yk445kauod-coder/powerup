@@ -35,6 +35,17 @@ impl Sandbox {
     }
 }
 
+fn file_url(path: &Path) -> String {
+    #[cfg(windows)]
+    {
+        format!("file:///{}", path.display().to_string().replace('\\', "/"))
+    }
+    #[cfg(not(windows))]
+    {
+        format!("file://{}", path.display())
+    }
+}
+
 fn write_local(sandbox: &Sandbox, name: &str, command: &str, inputs: &str) -> PathBuf {
     let root = sandbox.project().join("powerups").join(name);
     fs::create_dir_all(&root).unwrap();
@@ -92,6 +103,36 @@ fn new_creates_a_valid_runnable_powerup() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Hello from hello-powerup!"));
+}
+
+#[test]
+fn new_accepts_a_catalog_category() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args([
+            "new",
+            "review-helper",
+            "--skill",
+            "--category",
+            "engineering",
+        ])
+        .assert()
+        .success();
+    let yaml = fs::read_to_string(sandbox.project().join("review-helper/powerup.yaml")).unwrap();
+    assert!(yaml.contains("category: engineering"));
+    sandbox
+        .cmd()
+        .args(["validate", "review-helper"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["new", "bad-category", "--category", "Not A Category"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("invalid category"));
 }
 
 #[test]
@@ -442,6 +483,7 @@ fn help_lists_every_command() {
         .success()
         .stdout(predicate::str::contains("new"))
         .stdout(predicate::str::contains("list"))
+        .stdout(predicate::str::contains("catalog"))
         .stdout(predicate::str::contains("show"))
         .stdout(predicate::str::contains("validate"))
         .stdout(predicate::str::contains("run"))
@@ -711,7 +753,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, show, run, validate, pack, install, verify, integrate and doctor",
+            "--json is supported by new, list, catalog, show, run, validate, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
@@ -960,4 +1002,354 @@ fn wowdgits_skill_example_validates_and_exports() {
     let skill = fs::read_to_string(output.join("SKILL.md")).unwrap();
     assert!(skill.contains("https://wowdgits.pages.dev/mcp"));
     assert!(output.join("scripts/wowdgits-mcp.sh").is_file());
+}
+
+#[test]
+fn generates_keys_signs_and_verifies_packs() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+    let key_output = sandbox
+        .cmd()
+        .args(["--json", "key", "generate"])
+        .output()
+        .unwrap();
+    assert!(key_output.status.success());
+    let key_json: serde_json::Value = serde_json::from_slice(&key_output.stdout).unwrap();
+    let public = key_json["publicKey"].as_str().unwrap().to_owned();
+
+    sandbox
+        .cmd()
+        .args([
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    sandbox
+        .cmd()
+        .args(["sign", archive.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("signed"));
+    sandbox
+        .cmd()
+        .args([
+            "verify",
+            archive.to_str().unwrap(),
+            "--public-key",
+            &public,
+            "--require-signature",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("signature:"));
+
+    let signature = powerup_core::signing::signature_path(&archive);
+    let mut sidecar: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&signature).unwrap()).unwrap();
+    sidecar["signature"] = serde_json::Value::String("00".repeat(64));
+    fs::write(&signature, sidecar.to_string()).unwrap();
+    sandbox
+        .cmd()
+        .args(["verify", archive.to_str().unwrap(), "--public-key", &public])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("signature does not match"));
+}
+
+#[test]
+fn searches_a_local_registry_index() {
+    let sandbox = Sandbox::new();
+    let index = sandbox.project().join("registry.json");
+    fs::write(
+        &index,
+        r#"{
+          "schemaVersion": 1,
+          "name": "Test registry",
+          "powerups": [{
+            "name": "hello-powerup",
+            "version": "0.1.0",
+            "description": "Says hello",
+            "tags": ["demo"],
+            "download": "hello.powerup.tar.gz",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }]
+        }"#,
+    )
+    .unwrap();
+    let registry = index.display().to_string();
+    sandbox
+        .cmd()
+        .args(["--json", "search", "hello", "--registry", &registry])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"count\": 1"))
+        .stdout(predicate::str::contains("hello-powerup"));
+    sandbox
+        .cmd()
+        .args(["search", "missing", "--registry", &registry])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no powerups matched"));
+}
+
+#[test]
+fn installs_a_pack_from_a_url_only_with_a_checksum() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+    sandbox
+        .cmd()
+        .args([
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let url = file_url(&archive);
+    sandbox
+        .cmd()
+        .args(["install", &url])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("installed hello-powerup"))
+        .stdout(predicate::str::contains("verified:"));
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "--input", "who=url"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, url!"));
+
+    let no_sidecar = sandbox.project().join("copy.powerup.tar.gz");
+    fs::copy(&archive, &no_sidecar).unwrap();
+    sandbox
+        .cmd()
+        .args(["install", &file_url(&no_sidecar)])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("checksum file"));
+}
+
+#[test]
+fn installs_a_signed_registry_powerup_by_name() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+    sandbox
+        .cmd()
+        .args([
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let key_output = sandbox
+        .cmd()
+        .args(["--json", "key", "generate"])
+        .output()
+        .unwrap();
+    let key_json: serde_json::Value = serde_json::from_slice(&key_output.stdout).unwrap();
+    let public = key_json["publicKey"].as_str().unwrap().to_owned();
+    sandbox
+        .cmd()
+        .args(["sign", archive.to_str().unwrap()])
+        .assert()
+        .success();
+
+    let digest = powerup_core::pack::sha256_file(&archive).unwrap();
+    let index = sandbox.project().join("registry.json");
+    fs::write(
+        &index,
+        serde_json::json!({
+            "schemaVersion": 1,
+            "name": "Signed registry",
+            "powerups": [{
+                "name": "hello-powerup",
+                "version": "0.1.0",
+                "description": "Says hello",
+                "tags": ["demo"],
+                "download": "hello.powerup.tar.gz",
+                "sha256": digest,
+                "signature": "hello.powerup.tar.gz.sig",
+                "publicKey": public,
+            }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args([
+            "install",
+            "hello-powerup",
+            "--registry",
+            &index.display().to_string(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("signature:"))
+        .stdout(predicate::str::contains("installed hello-powerup"));
+    sandbox
+        .cmd()
+        .args(["run", "hello-powerup", "--input", "who=registry"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, registry!"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sandboxed_example_validates_and_runs() {
+    let sandbox = Sandbox::new();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("examples")
+        .join("sandboxed-hello");
+    sandbox
+        .cmd()
+        .args(["validate", example.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"));
+    sandbox
+        .cmd()
+        .args(["run", example.to_str().unwrap(), "--input", "who=sandbox"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, sandbox! (sandboxed)"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn run_sandbox_flag_enforces_a_minimal_policy() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    sandbox
+        .cmd()
+        .args([
+            "run",
+            "hello-powerup",
+            "--sandbox",
+            "--input",
+            "who=sandbox",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, sandbox!"));
+}
+
+#[test]
+fn discovers_nested_catalog_entries_and_filters_them() {
+    let sandbox = Sandbox::new();
+    let source = write_local(&sandbox, "threat-model", "echo threat", NO_INPUTS);
+    let category = sandbox.project().join("powerups").join("security");
+    fs::create_dir_all(&category).unwrap();
+    fs::rename(source, category.join("threat-model")).unwrap();
+
+    sandbox
+        .cmd()
+        .args(["--json", "catalog", "powerups"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"count\": 1"))
+        .stdout(predicate::str::contains("\"category\": \"security\""))
+        .stdout(predicate::str::contains("\"problems\": []"));
+
+    sandbox
+        .cmd()
+        .args(["--json", "list", "--category", "security"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"count\": 1"))
+        .stdout(predicate::str::contains("\"category\": \"security\""));
+
+    sandbox
+        .cmd()
+        .args(["--json", "search", "threat", "--category", "security"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"source\": \"local\""))
+        .stdout(predicate::str::contains("\"count\": 1"));
+
+    sandbox
+        .cmd()
+        .args(["search", "missing-entry"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no powerups matched"));
+}
+
+#[test]
+fn catalog_writes_json_and_markdown_and_rejects_duplicates() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello", NO_INPUTS);
+    let json_path = sandbox.project().join("generated-catalog.json");
+    let markdown_path = sandbox.project().join("generated-catalog.md");
+
+    sandbox
+        .cmd()
+        .args([
+            "catalog",
+            "powerups",
+            "--output",
+            json_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&json_path).unwrap()).unwrap();
+    assert_eq!(value["count"], 1);
+    assert_eq!(value["powerups"][0]["name"], "hello-powerup");
+
+    sandbox
+        .cmd()
+        .args([
+            "catalog",
+            "powerups",
+            "--output",
+            markdown_path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let markdown = fs::read_to_string(markdown_path).unwrap();
+    assert!(markdown.starts_with("# Powerup Library\n"));
+    assert!(markdown.contains("](hello-powerup/POWERUP.md)"));
+
+    let duplicate = sandbox.project().join("powerups").join("duplicate");
+    fs::create_dir_all(&duplicate).unwrap();
+    fs::copy(
+        sandbox
+            .project()
+            .join("powerups")
+            .join("hello-powerup")
+            .join("powerup.yaml"),
+        duplicate.join("powerup.yaml"),
+    )
+    .unwrap();
+    fs::copy(
+        sandbox
+            .project()
+            .join("powerups")
+            .join("hello-powerup")
+            .join("POWERUP.md"),
+        duplicate.join("POWERUP.md"),
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args(["catalog", "powerups"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("hello-powerup"));
 }

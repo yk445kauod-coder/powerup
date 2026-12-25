@@ -244,6 +244,19 @@ impl LoadedPowerup {
         &self.manifest
     }
 
+    pub fn category(&self) -> &str {
+        self.manifest.category_label()
+    }
+
+    /// Carries an inferred catalog category back to CLI and MCP consumers.
+    #[must_use]
+    pub fn with_category(mut self, category: &str) -> Self {
+        if self.manifest.category.is_empty() && category != "uncategorized" {
+            self.manifest.category = category.to_owned();
+        }
+        self
+    }
+
     pub fn doc(&self) -> &str {
         &self.doc
     }
@@ -512,6 +525,14 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
     if manifest.description.trim().is_empty() {
         error("description is required; describe the powerup in one sentence".to_owned());
     }
+    if !manifest.category.is_empty()
+        && let Err(reason) = validate_name(&manifest.category)
+    {
+        error(format!(
+            "category `{}` is invalid: {reason}",
+            manifest.category
+        ));
+    }
 
     let mut seen_tags: Vec<&str> = Vec::new();
     for tag in &manifest.tags {
@@ -673,7 +694,106 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
         }
     }
 
+    if let Some(permissions) = &manifest.permissions {
+        if !manifest.sandbox {
+            issues.push(
+                ValidationIssue::warning(
+                    "permissions are declared but sandbox is false; they are ignored when running",
+                )
+                .at(manifest_path),
+            );
+        }
+        if manifest.kind == PowerupKind::Skill {
+            issues.push(
+                ValidationIssue::warning(
+                    "sandboxed permissions have no effect on a skill powerup; it never runs a command",
+                )
+                .at(manifest_path),
+            );
+        }
+        for path in permissions
+            .files
+            .read
+            .iter()
+            .chain(permissions.files.write.iter())
+        {
+            if path.as_os_str().is_empty() {
+                issues.push(
+                    ValidationIssue::error("permission paths must not be empty").at(manifest_path),
+                );
+            } else if path
+                .components()
+                .any(|component| matches!(component, std::path::Component::ParentDir))
+            {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "permission path `{}` must not contain `..`; use an absolute path for access outside the powerup",
+                        path.display()
+                    ))
+                    .at(manifest_path),
+                );
+            }
+        }
+        for command in &permissions.commands {
+            if command.trim().is_empty() {
+                issues.push(
+                    ValidationIssue::error("permission commands must not be empty")
+                        .at(manifest_path),
+                );
+            } else if command != command.trim() {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "permission command `{command}` must not have surrounding whitespace"
+                    ))
+                    .at(manifest_path),
+                );
+            } else if command.contains(char::is_whitespace) && command != "*" {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "permission command `{command}` must be one executable name, not a command line"
+                    ))
+                    .at(manifest_path),
+                );
+            } else if command.contains('*') && command != "*" {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "permission command `{command}` may only use `*` as the whole entry"
+                    ))
+                    .at(manifest_path),
+                );
+            }
+        }
+        if let Some(command) = manifest.run_command()
+            && !permissions.commands.is_empty()
+            && !permissions.commands.iter().any(|allowed| allowed == "*")
+            && let Ok(parts) = split_command(command)
+            && let Some(program) = parts.first()
+            && !command_is_allowed(program, &permissions.commands)
+        {
+            issues.push(
+                ValidationIssue::error(format!(
+                    "run.command `{program}` is not allowed by permissions.commands; add `{program}` or `*`"
+                ))
+                .at(manifest_path),
+            );
+        }
+    }
+
     issues
+}
+
+fn command_is_allowed(program: &str, commands: &[String]) -> bool {
+    let program_name = Path::new(program)
+        .file_name()
+        .and_then(|name| name.to_str());
+    commands.iter().any(|allowed| {
+        allowed == program
+            || allowed == "*"
+            || Path::new(allowed)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| Some(name) == program_name)
+    })
 }
 
 fn is_env_name(name: &str) -> bool {

@@ -1,0 +1,10 @@
+name: prioritization
+version: 0.1.0
+description: Prioritize a backlog with explicit impact, confidence, effort, risk, and opportunity cost.
+author: Powerup Library
+category: product
+tags:
+- product
+- prioritization
+- roadmap
+kind: skill

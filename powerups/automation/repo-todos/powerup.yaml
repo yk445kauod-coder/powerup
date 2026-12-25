@@ -1,0 +1,20 @@
+name: repo-todos
+version: 0.1.0
+description: Scan a repository for TODO, FIXME, HACK, and XXX markers with a bounded output.
+author: Powerup Library
+category: automation
+tags:
+- automation
+- repo
+- todos
+- executable
+kind: executable
+inputs:
+- name: limit
+  type: integer
+  required: false
+  default: 50
+  description: Maximum matching lines to print.
+run:
+  command: sh -c 'grep -RIn --exclude-dir=.git --exclude-dir=target --exclude-dir=node_modules -E "TODO|FIXME|HACK|XXX"
+    . | head -n {{limit}}'
