@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use powerup_core::template::{TemplateError, extract_placeholders, preview};
+use powerup_core::template::{TemplateError, extract_placeholders, preview, render_value};
 use powerup_core::{render, split_command};
 
 fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -188,4 +188,11 @@ fn preview_falls_back_to_the_raw_template() {
         preview("echo {{who}}", &values(&[("who", "world")])),
         "echo world"
     );
+}
+
+#[test]
+fn render_value_keeps_spaces_and_quotes_literal() {
+    let values = BTreeMap::from([("who".to_owned(), "big world".to_owned())]);
+    let rendered = render_value("Hello, {{who}}!", &values).unwrap();
+    assert_eq!(rendered, "Hello, big world!");
 }

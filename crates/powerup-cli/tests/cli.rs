@@ -357,7 +357,8 @@ fn install_copies_a_powerup_and_requires_force_to_replace() {
         .assert()
         .success()
         .stdout(predicate::str::contains("installed"))
-        .stdout(predicate::str::contains("hello-powerup"));
+        .stdout(predicate::str::contains("hello-powerup"))
+        .stdout(predicate::str::contains("checksum-verified").not());
 
     let installed = sandbox.home().join("powerups").join("hello-powerup");
     assert!(installed.join("powerup.yaml").is_file());
@@ -445,6 +446,8 @@ fn help_lists_every_command() {
         .stdout(predicate::str::contains("validate"))
         .stdout(predicate::str::contains("run"))
         .stdout(predicate::str::contains("install"))
+        .stdout(predicate::str::contains("verify"))
+        .stdout(predicate::str::contains("integrate"))
         .stdout(predicate::str::contains("doctor"))
         .stdout(predicate::str::contains("mcp"));
 }
@@ -614,14 +617,17 @@ fn pack_creates_an_archive_that_installs_and_runs() {
         ])
         .assert()
         .success()
-        .stdout(predicate::str::contains("packed hello-powerup"));
+        .stdout(predicate::str::contains("packed hello-powerup"))
+        .stdout(predicate::str::contains("checksum:"));
+    assert!(powerup_core::pack::checksum_path(&archive).is_file());
 
     sandbox
         .cmd()
         .args(["install", archive.to_str().unwrap()])
         .assert()
         .success()
-        .stdout(predicate::str::contains("installed hello-powerup"));
+        .stdout(predicate::str::contains("installed hello-powerup"))
+        .stdout(predicate::str::contains("checksum-verified").not());
 
     sandbox
         .cmd()
@@ -705,7 +711,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, show, run, validate, pack, install and doctor",
+            "--json is supported by new, list, show, run, validate, pack, install, verify, integrate and doctor",
         ));
 }
 
@@ -794,4 +800,128 @@ fn json_new_reports_the_scaffolded_files() {
     assert_eq!(value["kind"], "skill");
     assert_eq!(value["files"].as_array().unwrap().len(), 2);
     assert!(sandbox.project().join("agent-kit/POWERUP.md").is_file());
+}
+
+#[test]
+fn verify_accepts_a_pack_and_rejects_tampering() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+    sandbox
+        .cmd()
+        .args([
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["verify", archive.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("verified").and(predicate::str::contains("checksum:")));
+
+    let mut bytes = fs::read(&archive).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    fs::write(&archive, bytes).unwrap();
+    sandbox
+        .cmd()
+        .args(["verify", archive.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("checksum mismatch"));
+}
+
+#[test]
+fn json_verify_returns_the_verified_digest() {
+    let sandbox = Sandbox::new();
+    write_local(&sandbox, "hello-powerup", "echo Hello, {{who}}!", WHO_INPUT);
+    let archive = sandbox.project().join("hello.powerup.tar.gz");
+    let packed = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "pack",
+            "hello-powerup",
+            "--output",
+            archive.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    let packed: serde_json::Value = serde_json::from_slice(&packed.stdout).unwrap();
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "verify", archive.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["verified"], true);
+    assert_eq!(value["checksum"], packed["checksum"]);
+}
+
+#[test]
+fn integrate_creates_a_catalog_and_merges_mcp_config() {
+    let sandbox = Sandbox::new();
+    let config = sandbox.project().join(".mcp.json");
+    fs::write(
+        &config,
+        r#"{"mcpServers":{"other":{"command":"other","args":[]}}}"#,
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args(["integrate", sandbox.project().to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("integrated Powerup"));
+
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+    assert_eq!(value["mcpServers"]["other"]["command"], "other");
+    assert_eq!(value["mcpServers"]["powerup"]["command"], "powerup");
+    assert_eq!(value["mcpServers"]["powerup"]["args"][0], "mcp");
+    assert!(sandbox.project().join("powerups").is_dir());
+}
+
+#[test]
+fn integrate_refuses_to_replace_without_force() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .cmd()
+        .args(["integrate", sandbox.project().to_str().unwrap()])
+        .assert()
+        .success();
+    sandbox
+        .cmd()
+        .args(["integrate", sandbox.project().to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("already configures"));
+    sandbox
+        .cmd()
+        .args(["integrate", sandbox.project().to_str().unwrap(), "--force"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn json_integrate_reports_paths_and_update_state() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .cmd()
+        .args(["--json", "integrate", sandbox.project().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["server"], "powerup");
+    assert_eq!(value["updated"], false);
+    assert!(value["configPath"].as_str().unwrap().ends_with(".mcp.json"));
 }

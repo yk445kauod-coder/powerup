@@ -10,7 +10,9 @@ const AFTER_HELP: &str = "Examples:
   powerup run hello-powerup --input who=Rust
   powerup install ./hello-powerup
   powerup pack hello-powerup
+  powerup verify ./hello-powerup-0.1.0.powerup.tar.gz
   powerup install ./hello-powerup-0.1.0.powerup.tar.gz
+  powerup integrate .
   powerup import skill ./SKILL.md
   powerup export skill hello-powerup
   powerup mcp";
@@ -34,7 +36,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub no_color: bool,
 
-    /// Emit machine-readable JSON for list, show, validate and doctor
+    /// Emit machine-readable JSON for automation-friendly commands
     #[arg(long, global = true)]
     pub json: bool,
 
@@ -93,6 +95,16 @@ pub enum Command {
         force: bool,
     },
 
+    /// Verify a pack against its .sha256 sidecar or a supplied checksum
+    Verify {
+        /// Archive to verify
+        path: PathBuf,
+
+        /// Expected SHA-256 hex digest (defaults to the .sha256 sidecar)
+        #[arg(long)]
+        sha256: Option<String>,
+    },
+
     /// Install a powerup directory or .powerup.tar.gz pack into ~/.powerup/powerups
     Install {
         /// Powerup directory or powerup.yaml path
@@ -113,6 +125,16 @@ pub enum Command {
     Export {
         #[command(subcommand)]
         command: ExportCommand,
+    },
+
+    /// Integrate Powerup into a project with a ./powerups catalog and .mcp.json
+    Integrate {
+        /// Project directory (defaults to .)
+        path: Option<PathBuf>,
+
+        /// Replace an existing powerup entry in .mcp.json
+        #[arg(long)]
+        force: bool,
     },
 
     /// Check the environment, folders and settings

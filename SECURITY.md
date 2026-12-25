@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x | Yes |
+| 0.5.x | Yes |
 
 ## Reporting a vulnerability
 
@@ -35,6 +35,8 @@ vulnerability. The security boundary is:
 - a powerup is trusted code, like a shell script or a Makefile;
 - input values must be passed as data, never reinterpreted as extra shell syntax;
 - `powerup install` must copy a validated directory without following symbolic links;
+- packs carry a SHA-256 sidecar and installs must reject a mismatched digest;
+- `run.timeout_seconds` must terminate a runaway command;
 - the MCP server must keep protocol traffic on stdout and logs on stderr;
 - a malformed manifest, missing file or closed pipe must produce an error, not a
   panic.

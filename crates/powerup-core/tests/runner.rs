@@ -320,3 +320,71 @@ fn run_options_builders_keep_inputs() {
     assert_eq!(captured.inputs, inputs);
     assert!(captured.capture);
 }
+
+fn loaded_yaml(dir: &Path, name: &str, yaml: &str) -> LoadedPowerup {
+    let root = dir.join(name);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("powerup.yaml"), yaml).unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        format!("# {name}\n\nTest powerup.\n"),
+    )
+    .unwrap();
+    LoadedPowerup::load(&root).unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn renders_run_env_values_with_inputs() {
+    let dir = tempdir().unwrap();
+    let powerup = loaded_yaml(
+        dir.path(),
+        "env-powerup",
+        r#"name: env-powerup
+version: 0.1.0
+description: Renders env values
+inputs:
+  - name: who
+    type: string
+    default: world
+run:
+  command: sh -c "echo $GREETING"
+  env:
+    GREETING: "Hello, {{who}}!"
+"#,
+    );
+
+    let outcome = run_powerup(
+        &powerup,
+        RunOptions::captured(input_values(&[("who", "env")])),
+    )
+    .await
+    .unwrap();
+    assert!(outcome.success());
+    assert_eq!(outcome.stdout.as_deref(), Some("Hello, env!\n"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn enforces_the_declared_timeout() {
+    let dir = tempdir().unwrap();
+    let powerup = loaded_yaml(
+        dir.path(),
+        "slow-powerup",
+        r#"name: slow-powerup
+version: 0.1.0
+description: Enforces a timeout
+run:
+  command: sh -c "sleep 5"
+  timeout_seconds: 1
+"#,
+    );
+
+    let error = run_powerup(&powerup, RunOptions::captured(InputValues::new()))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, Error::Timeout { seconds: 1, .. }),
+        "{error}"
+    );
+}

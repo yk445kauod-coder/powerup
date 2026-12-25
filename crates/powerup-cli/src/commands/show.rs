@@ -65,6 +65,20 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
             .run_command()
             .unwrap_or("(none: instruction-only skill)"),
     );
+    if let Some(run) = &powerup.manifest().run {
+        if let Some(seconds) = run.timeout_seconds {
+            field(printer, "Timeout", format!("{seconds}s"));
+        }
+        if !run.env.is_empty() {
+            let env = run
+                .env
+                .iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            field(printer, "Env", env);
+        }
+    }
     outln!();
 
     outln!(

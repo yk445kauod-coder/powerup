@@ -19,9 +19,10 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
+sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "process", "io-util"] }
+tokio = { workspace = true, features = ["rt", "process", "io-util", "time"] }
 tracing.workspace = true
 
 [dev-dependencies]

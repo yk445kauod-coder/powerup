@@ -141,6 +141,30 @@ pub fn render(
     template: &str,
     values: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, TemplateError> {
+    let (marked, replacements) = mark_template(template, values)?;
+    let mut args = split_command(&marked)?;
+    for arg in &mut args {
+        *arg = substitute_markers(arg, &replacements);
+    }
+    if args.is_empty() {
+        return Err(TemplateError::EmptyCommand);
+    }
+    Ok(args)
+}
+
+/// Renders a template into one string, without command tokenization.
+pub fn render_value(
+    template: &str,
+    values: &BTreeMap<String, String>,
+) -> Result<String, TemplateError> {
+    let (marked, replacements) = mark_template(template, values)?;
+    Ok(substitute_markers(&marked, &replacements))
+}
+
+fn mark_template(
+    template: &str,
+    values: &BTreeMap<String, String>,
+) -> Result<(String, Vec<(String, String)>), TemplateError> {
     if template.contains(MARKER_START) || template.contains(MARKER_END) {
         return Err(TemplateError::ReservedCharacter);
     }
@@ -176,17 +200,7 @@ pub fn render(
         rest = &after[end + 2..];
     }
     marked.push_str(rest);
-
-    let mut args = split_command(&marked)?;
-    for arg in &mut args {
-        *arg = substitute_markers(arg, &replacements);
-    }
-
-    if args.is_empty() {
-        return Err(TemplateError::EmptyCommand);
-    }
-
-    Ok(args)
+    Ok((marked, replacements))
 }
 
 fn substitute_markers(arg: &str, replacements: &[(String, String)]) -> String {

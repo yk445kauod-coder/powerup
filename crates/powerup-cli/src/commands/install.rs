@@ -14,7 +14,8 @@ pub fn run(
     printer: Printer,
     json_output: bool,
 ) -> Result<u8> {
-    let outcome = if pack::looks_like_pack(path) {
+    let source_is_archive = pack::looks_like_pack(path);
+    let outcome = if source_is_archive {
         store.install_archive(path, force)?
     } else {
         store.install(path, force)?
@@ -29,6 +30,7 @@ pub fn run(
             "kind": installed.manifest().kind.as_str(),
             "version": installed.version(),
             "skill": installed.manifest().is_skill(),
+            "checksum": outcome.checksum,
         }))?;
         return Ok(0);
     }
@@ -45,6 +47,18 @@ pub fn run(
         printer.accent_bold(&outcome.name),
         printer.dim(format!("at {}", outcome.target.display()))
     );
+    match &outcome.checksum {
+        Some(checksum) => outln!(
+            "  {} sha256 {}",
+            printer.bold("verified:"),
+            printer.dim(checksum)
+        ),
+        None if source_is_archive => outln!(
+            "  {} no .sha256 sidecar; install was not checksum-verified",
+            printer.yellow("warning:")
+        ),
+        None => {}
+    }
     if installed.manifest().is_skill() {
         outln!(
             "  {} {}",

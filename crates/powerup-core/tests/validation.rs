@@ -364,3 +364,51 @@ fn rejects_a_skill_that_also_defines_run() {
     let report = validate(yaml, "# code-review\n");
     assert!(messages(&report).contains("kind: skill cannot also define run"));
 }
+
+#[test]
+fn accepts_run_env_and_timeout() {
+    let yaml = "name: hello-powerup\nversion: 0.1.0\ndescription: Says hello\ninputs:\n  - name: who\n    type: string\n    default: world\nrun:\n  command: \"echo {{who}}\"\n  env:\n    GREETING: \"Hello, {{who}}\"\n  timeout_seconds: 30\n";
+    let report = validate(yaml, "# hello-powerup\n");
+    assert!(report.is_valid(), "{}", messages(&report));
+}
+
+#[test]
+fn rejects_invalid_timeouts() {
+    for seconds in [0, 86_401] {
+        let yaml = format!(
+            "name: hello-powerup\nversion: 0.1.0\ndescription: Says hello\nrun:\n  command: \"echo hi\"\n  timeout_seconds: {seconds}\n"
+        );
+        let report = validate(&yaml, "# hello-powerup\n");
+        assert!(
+            messages(&report).contains("run.timeout_seconds must be between 1 and 86400"),
+            "seconds {seconds}: {}",
+            messages(&report)
+        );
+    }
+}
+
+#[test]
+fn rejects_invalid_and_reserved_env_names() {
+    for key in ["1BAD", "BAD-KEY", "POWERUP_NAME"] {
+        let yaml = format!(
+            "name: hello-powerup\nversion: 0.1.0\ndescription: Says hello\nrun:\n  command: \"echo hi\"\n  env:\n    {key}: value\n"
+        );
+        let report = validate(&yaml, "# hello-powerup\n");
+        let text = messages(&report);
+        assert!(
+            text.contains("run.env key") || text.contains("is reserved"),
+            "key {key}: {text}"
+        );
+    }
+}
+
+#[test]
+fn rejects_env_templates_for_undeclared_inputs() {
+    let yaml = "name: hello-powerup\nversion: 0.1.0\ndescription: Says hello\nrun:\n  command: \"echo hi\"\n  env:\n    GREETING: \"Hello, {{who}}\"\n";
+    let report = validate(yaml, "# hello-powerup\n");
+    assert!(
+        messages(&report).contains("run.env `GREETING` references `{{who}}`"),
+        "{}",
+        messages(&report)
+    );
+}

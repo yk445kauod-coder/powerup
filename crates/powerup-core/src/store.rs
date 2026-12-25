@@ -91,6 +91,8 @@ pub struct InstallOutcome {
     pub name: String,
     pub target: PathBuf,
     pub replaced: bool,
+    /// Present when the source archive carried a verified SHA-256 checksum.
+    pub checksum: Option<String>,
 }
 
 /// Filesystem-backed storage for powerups.
@@ -248,12 +250,14 @@ impl Store {
             name,
             target,
             replaced: existed,
+            checksum: None,
         })
     }
 
     /// Extracts a `.powerup.tar.gz` pack into a staging directory, validates it,
     /// then installs it with the same atomic path as a directory install.
     pub fn install_archive(&self, archive: &Path, force: bool) -> Result<InstallOutcome> {
+        let verified = pack::verify_sidecar_if_present(archive)?;
         let powerups_dir = self.paths.user_powerups_dir();
         fs::create_dir_all(&powerups_dir).map_err(|source| Error::CreateDir {
             path: powerups_dir.clone(),
@@ -276,8 +280,11 @@ impl Store {
                 return Err(error);
             }
         };
-        let result = self.install(&root, force);
+        let mut result = self.install(&root, force);
         remove_path_best_effort(&staging);
+        if let Ok(outcome) = &mut result {
+            outcome.checksum = verified.map(|value| value.checksum);
+        }
         result
     }
 }

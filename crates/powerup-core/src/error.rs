@@ -153,6 +153,22 @@ pub enum Error {
     #[error("invalid powerup pack `{path}`: {reason}")]
     PackInvalid { path: PathBuf, reason: String },
 
+    #[error("checksum file `{path}` was not found; pass --sha256 or create the file")]
+    ChecksumMissing { path: PathBuf },
+
+    #[error("invalid checksum file `{path}`: {reason}")]
+    ChecksumInvalid { path: PathBuf, reason: String },
+
+    #[error("checksum mismatch for `{path}`: expected {expected}, got {actual}")]
+    ChecksumMismatch {
+        path: PathBuf,
+        expected: String,
+        actual: String,
+    },
+
+    #[error("powerup `{name}` exceeded its {seconds}s timeout")]
+    Timeout { name: String, seconds: u64 },
+
     #[error("refusing to extract unsafe path from `{path}`: {reason}")]
     UnsafeArchive { path: PathBuf, reason: String },
 

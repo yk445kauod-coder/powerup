@@ -6,6 +6,28 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- SHA-256 sidecars for every `powerup pack`, plus `powerup verify` with either the
+  sidecar or an explicit `--sha256` digest.
+- `powerup install` verifies a pack sidecar before extraction and records the
+  verified digest.
+- `powerup integrate` creates a project `./powerups` catalog and safely merges a
+  `powerup` server entry into `.mcp.json`.
+- `run.env` environment variables rendered from declared inputs, with reserved
+  `POWERUP_*` names rejected during validation.
+- `run.timeout_seconds` enforcement; timed-out commands are killed and reported as
+  an error instead of hanging an agent.
+- MCP `verify` action and runtime metadata (`env`, `timeoutSeconds`) in `show`.
+
+### Changed
+
+- Validation now covers environment names, environment templates and timeout bounds.
+- README and SECURITY document checksum verification, runtime bounds and project
+  integration.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
@@ -92,7 +114,8 @@ All notable changes to Powerup are documented here. The format follows
 - Working `examples/hello-powerup`.
 - Documentation for the format, CLI, MCP server, macro and security model.
 
-[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yk445kauod-coder/powerup/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.5.0
 [0.4.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.4.0
 [0.3.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.3.0
 [0.2.0]: https://github.com/yk445kauod-coder/powerup/releases/tag/v0.2.0

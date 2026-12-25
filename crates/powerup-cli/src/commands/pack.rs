@@ -33,6 +33,8 @@ pub fn run(
             "path": outcome.path.display().to_string(),
             "files": outcome.files,
             "bytes": outcome.bytes,
+            "checksum": outcome.checksum,
+            "checksumPath": outcome.checksum_path.display().to_string(),
         }))?;
         return Ok(0);
     }
@@ -48,6 +50,16 @@ pub fn run(
         printer.bold("contents:"),
         outcome.files,
         outcome.bytes.div_ceil(1024)
+    );
+    outln!(
+        "  {} sha256 {}",
+        printer.bold("checksum:"),
+        printer.dim(&outcome.checksum)
+    );
+    outln!(
+        "  {} {}",
+        printer.bold("sidecar:"),
+        printer.dim(outcome.checksum_path.display().to_string())
     );
     outln!(
         "  {} {}",

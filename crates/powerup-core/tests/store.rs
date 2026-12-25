@@ -308,6 +308,7 @@ fn installs_a_packed_archive() {
     );
     assert!(outcome.target.join("powerup.yaml").is_file());
     assert!(outcome.target.join("POWERUP.md").is_file());
+    assert_eq!(outcome.checksum.as_deref().map(str::len), Some(64));
 }
 
 #[test]
@@ -325,4 +326,24 @@ fn archive_install_requires_force_to_replace() {
     assert!(matches!(error, Error::InstallExists { .. }), "{error}");
     let outcome = store.install_archive(&archive, true).unwrap();
     assert!(outcome.replaced);
+}
+
+#[test]
+fn refuses_to_install_a_tampered_archive() {
+    let dir = tempdir().unwrap();
+    let base = dir.path().join("home");
+    let project = dir.path().join("project");
+    let source = write_powerup(&dir.path().join("source"), "packed");
+    let archive = dir.path().join("packed.powerup.tar.gz");
+    powerup_core::pack::pack(&source, &archive, false).unwrap();
+
+    let mut bytes = std::fs::read(&archive).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    std::fs::write(&archive, bytes).unwrap();
+
+    let error = store(&base, &project)
+        .install_archive(&archive, false)
+        .unwrap_err();
+    assert!(matches!(error, Error::ChecksumMismatch { .. }), "{error}");
 }

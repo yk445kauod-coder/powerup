@@ -13,7 +13,7 @@ if (-not $Version) {
     $Version = $release.tag_name
 }
 if (-not $Version) {
-    throw 'Could not find the latest release; set POWERUP_VERSION=v0.4.0.'
+    throw 'Could not find the latest release; set POWERUP_VERSION=v0.5.0.'
 }
 if (-not $Version.StartsWith('v')) {
     $Version = "v$Version"

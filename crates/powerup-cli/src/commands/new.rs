@@ -41,6 +41,7 @@ pub fn run(name: &str, skill: bool, printer: Printer, json_output: bool) -> Resu
         } else {
             Some(RunSpec {
                 command: format!("echo Hello from {name}!"),
+                ..RunSpec::default()
             })
         },
         kind: if skill {

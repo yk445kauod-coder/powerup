@@ -633,7 +633,56 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
         }
     }
 
+    if let Some(run) = &manifest.run {
+        if let Some(seconds) = run.timeout_seconds
+            && !(1..=86_400).contains(&seconds)
+        {
+            error(format!(
+                "run.timeout_seconds must be between 1 and 86400, found {seconds}"
+            ));
+        }
+
+        for (key, value) in &run.env {
+            if !is_env_name(key) {
+                error(format!(
+                    "run.env key `{key}` is invalid; use letters, digits and underscores, starting with a letter or underscore"
+                ));
+                continue;
+            }
+            if key.to_ascii_uppercase().starts_with("POWERUP_") {
+                error(format!(
+                    "run.env key `{key}` is reserved; POWERUP_* variables are set by the runtime"
+                ));
+            }
+            match extract_placeholders(value) {
+                Ok(names) => {
+                    let mut reported: Vec<&str> = Vec::new();
+                    for name in &names {
+                        if manifest.input(name).is_none() && !reported.contains(&name.as_str()) {
+                            error(format!(
+                                "run.env `{key}` references `{{{{{name}}}}}` but no such input is declared"
+                            ));
+                            reported.push(name.as_str());
+                        }
+                    }
+                }
+                Err(error_value) => {
+                    error(format!("run.env `{key}` {error_value}"));
+                }
+            }
+        }
+    }
+
     issues
+}
+
+fn is_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 impl From<TemplateError> for Error {

@@ -157,7 +157,7 @@ async fn ping_and_tools_list_work() {
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["action"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["action"]["enum"],
-        json!(["list", "show", "run", "validate"])
+        json!(["list", "show", "run", "validate", "verify"])
     );
 }
 
@@ -648,4 +648,26 @@ async fn validates_a_powerup_path() {
     assert!(is_error);
     assert_eq!(payload["valid"], false);
     assert!(payload["errors"].as_u64().unwrap() > 0);
+}
+
+#[tokio::test]
+async fn verifies_a_packed_archive() {
+    let sandbox = Sandbox::new();
+    let root = write_powerup(&sandbox, "pack-me", "echo ok", "  []\n");
+    let archive = sandbox.project().join("pack-me.powerup.tar.gz");
+    let packed = powerup_core::pack::pack(&root, &archive, false).unwrap();
+    let server = sandbox.server();
+
+    let response = respond(
+        &server,
+        &call_message(
+            50,
+            json!({ "action": "verify", "name": archive.display().to_string() }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert_eq!(payload["verified"], true);
+    assert_eq!(payload["checksum"], packed.checksum);
 }

@@ -363,8 +363,15 @@ impl Server {
                 let valid = report.is_valid();
                 Ok((validation_payload(&report), !valid))
             }
+            "verify" => {
+                let target = required_name(arguments, "verify")?;
+                let expected = arguments.get("checksum").and_then(Value::as_str);
+                let outcome = powerup_core::pack::verify(Path::new(target), expected)
+                    .map_err(|error| error.to_string())?;
+                Ok((verify_payload(&outcome), false))
+            }
             other => Err(format!(
-                "unknown action `{other}`; use list, show, run or validate"
+                "unknown action `{other}`; use list, show, run, validate or verify"
             )),
         }
     }
@@ -486,7 +493,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
             "title": "Powerup",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run` or `validate` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
+        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
     })
 }
 
@@ -494,18 +501,22 @@ fn tool_descriptor() -> Value {
     json!({
         "name": "powerup",
         "title": "Powerup",
-        "description": "List, inspect, validate or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `validate` (check a directory or powerup.yaml and return structured issues).",
+        "description": "List, inspect, validate, verify or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `validate` (check a directory or powerup.yaml and return structured issues), `verify` (check a pack against its .sha256 sidecar or a supplied checksum).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["list", "show", "run", "validate"],
+                    "enum": ["list", "show", "run", "validate", "verify"],
                     "description": "What to do with the powerup catalog."
                 },
                 "name": {
                     "type": "string",
-                    "description": "Powerup name or path. Required for show, run and validate."
+                    "description": "Powerup name or path. Required for show, run, validate and verify."
+                },
+                "checksum": {
+                    "type": "string",
+                    "description": "Optional expected SHA-256 for the verify action."
                 },
                 "inputs": {
                     "type": "object",
@@ -638,6 +649,15 @@ fn validation_payload(report: &powerup_core::ValidationReport) -> Value {
     })
 }
 
+fn verify_payload(outcome: &powerup_core::pack::VerifyOutcome) -> Value {
+    json!({
+        "path": outcome.path.display().to_string(),
+        "checksum": outcome.checksum,
+        "checksumPath": outcome.checksum_path.as_ref().map(|path| path.display().to_string()),
+        "verified": true,
+    })
+}
+
 fn required_name<'a>(arguments: &'a Value, action: &str) -> std::result::Result<&'a str, String> {
     arguments
         .get("name")
@@ -704,6 +724,8 @@ fn show_payload(paths: &Paths, powerup: &LoadedPowerup) -> Value {
         "inputs": inputs,
         "kind": powerup.manifest().kind.as_str(),
         "command": powerup.manifest().run_command(),
+        "env": powerup.manifest().run.as_ref().map(|run| &run.env),
+        "timeoutSeconds": powerup.manifest().run.as_ref().and_then(|run| run.timeout_seconds),
         "doc": powerup.doc(),
         "path": powerup.root().display().to_string(),
         "manifestPath": powerup.manifest_path().display().to_string(),

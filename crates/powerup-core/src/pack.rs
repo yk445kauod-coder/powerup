@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use sha2::{Digest, Sha256};
 use tar::{Archive, Builder, EntryType, Header};
 
 use crate::error::{Error, Result};
@@ -31,6 +32,16 @@ pub struct PackOutcome {
     pub version: String,
     pub files: usize,
     pub bytes: u64,
+    pub checksum: String,
+    pub checksum_path: PathBuf,
+}
+
+/// The result of verifying an archive against a SHA-256 checksum.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifyOutcome {
+    pub path: PathBuf,
+    pub checksum: String,
+    pub checksum_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +93,15 @@ pub fn pack(source: &Path, output: &Path, force: bool) -> Result<PackOutcome> {
         let relative = relative.to_path_buf();
         entries.retain(|entry| entry.relative != relative);
     }
+    let checksum_file = checksum_path(output);
+    let checksum_abs = std::path::absolute(&checksum_file).map_err(|source| Error::Inspect {
+        path: checksum_file.clone(),
+        source,
+    })?;
+    if let Ok(relative) = checksum_abs.strip_prefix(&root_abs) {
+        let relative = relative.to_path_buf();
+        entries.retain(|entry| entry.relative != relative);
+    }
 
     if output.exists() && !force {
         return Err(Error::PackExists {
@@ -114,6 +134,11 @@ pub fn pack(source: &Path, output: &Path, force: bool) -> Result<PackOutcome> {
         source,
     })?;
 
+    let checksum = sha256_file(output)?;
+    let checksum_file = checksum_path(output);
+    let sidecar = format!("{checksum}  {file_name}\n");
+    write_atomic(&checksum_file, sidecar.as_bytes())?;
+
     Ok(PackOutcome {
         path: output.to_path_buf(),
         name: powerup.name().to_owned(),
@@ -123,6 +148,129 @@ pub fn pack(source: &Path, output: &Path, force: bool) -> Result<PackOutcome> {
             .filter(|entry| entry.kind == EntryKind::File)
             .count(),
         bytes: entries.iter().map(|entry| entry.size).sum(),
+        checksum,
+        checksum_path: checksum_file,
+    })
+}
+
+/// Returns the sidecar path used for an archive checksum.
+pub fn checksum_path(archive: &Path) -> PathBuf {
+    let mut name = archive.as_os_str().to_os_string();
+    name.push(".sha256");
+    PathBuf::from(name)
+}
+
+/// Verifies an archive against a supplied checksum or its `.sha256` sidecar.
+pub fn verify(archive: &Path, expected: Option<&str>) -> Result<VerifyOutcome> {
+    let sidecar = checksum_path(archive);
+    let (expected, checksum_path) = match expected {
+        Some(value) => (normalize_checksum(archive, value)?, None),
+        None => {
+            let raw = fs::read_to_string(&sidecar).map_err(|source| {
+                if source.kind() == io::ErrorKind::NotFound {
+                    Error::ChecksumMissing {
+                        path: sidecar.clone(),
+                    }
+                } else {
+                    Error::Read {
+                        path: sidecar.clone(),
+                        source,
+                    }
+                }
+            })?;
+            (parse_sidecar(archive, &raw)?, Some(sidecar.clone()))
+        }
+    };
+
+    let actual = sha256_file(archive)?;
+    if actual != expected {
+        return Err(Error::ChecksumMismatch {
+            path: archive.to_path_buf(),
+            expected,
+            actual,
+        });
+    }
+    Ok(VerifyOutcome {
+        path: archive.to_path_buf(),
+        checksum: actual,
+        checksum_path,
+    })
+}
+
+/// Verifies a sidecar when one exists, otherwise returns `Ok(None)`.
+pub fn verify_sidecar_if_present(archive: &Path) -> Result<Option<VerifyOutcome>> {
+    if !checksum_path(archive).is_file() {
+        return Ok(None);
+    }
+    verify(archive, None).map(Some)
+}
+
+fn parse_sidecar(archive: &Path, raw: &str) -> Result<String> {
+    let first = raw
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| Error::ChecksumInvalid {
+            path: checksum_path(archive),
+            reason: "the file is empty".to_owned(),
+        })?;
+    normalize_checksum(archive, first)
+}
+
+fn normalize_checksum(archive: &Path, value: &str) -> Result<String> {
+    let normalized = value.trim().to_ascii_lowercase();
+    if normalized.len() != 64 || !normalized.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::ChecksumInvalid {
+            path: checksum_path(archive),
+            reason: "expected 64 hexadecimal characters".to_owned(),
+        });
+    }
+    Ok(normalized)
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    let mut file = File::open(path).map_err(|source| Error::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let mut hasher = Sha256::new();
+    io::copy(&mut file, &mut hasher).map_err(|source| Error::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "checksum".to_owned());
+    let temporary = path.with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
+    if let Err(source) = fs::write(&temporary, bytes) {
+        let _ = fs::remove_file(&temporary);
+        return Err(Error::Write {
+            path: temporary,
+            source,
+        });
+    }
+    if path.exists() {
+        fs::remove_file(path).map_err(|source| Error::Write {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    }
+    fs::rename(&temporary, path).map_err(|source| {
+        let _ = fs::remove_file(&temporary);
+        Error::Write {
+            path: path.to_path_buf(),
+            source,
+        }
     })
 }
 
@@ -455,6 +603,73 @@ mod tests {
         let error = pack(&source, &archive, false).unwrap_err();
         assert!(matches!(error, Error::PackExists { .. }), "{error}");
         pack(&source, &archive, true).unwrap();
+    }
+
+    #[test]
+    fn writes_and_verifies_a_sha256_sidecar() {
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir(&source).unwrap();
+        write_powerup(&source);
+        let archive = temp.path().join("pack-test.powerup.tar.gz");
+
+        let outcome = pack(&source, &archive, false).unwrap();
+        assert_eq!(outcome.checksum.len(), 64);
+        assert!(outcome.checksum_path.is_file());
+
+        let verified = verify(&archive, None).unwrap();
+        assert_eq!(verified.checksum, outcome.checksum);
+
+        let sidecar = fs::read_to_string(outcome.checksum_path).unwrap();
+        assert!(sidecar.starts_with(&outcome.checksum));
+    }
+
+    #[test]
+    fn rejects_a_tampered_archive() {
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir(&source).unwrap();
+        write_powerup(&source);
+        let archive = temp.path().join("pack-test.powerup.tar.gz");
+        pack(&source, &archive, false).unwrap();
+
+        let mut bytes = fs::read(&archive).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0xff;
+        fs::write(&archive, bytes).unwrap();
+
+        let error = verify(&archive, None).unwrap_err();
+        assert!(matches!(error, Error::ChecksumMismatch { .. }), "{error}");
+    }
+
+    #[test]
+    fn verifies_an_explicit_checksum_without_a_sidecar() {
+        let temp = tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir(&source).unwrap();
+        write_powerup(&source);
+        let archive = temp.path().join("pack-test.powerup.tar.gz");
+        let outcome = pack(&source, &archive, false).unwrap();
+        fs::remove_file(checksum_path(&archive)).unwrap();
+
+        let verified = verify(&archive, Some(&outcome.checksum)).unwrap();
+        assert_eq!(verified.checksum, outcome.checksum);
+        assert!(verify(&archive, None).is_err());
+    }
+
+    #[test]
+    fn does_not_pack_its_own_archive_or_sidecar() {
+        let temp = tempdir().unwrap();
+        write_powerup(temp.path());
+        let archive = temp.path().join("pack-test.powerup.tar.gz");
+        pack(temp.path(), &archive, false).unwrap();
+        pack(temp.path(), &archive, true).unwrap();
+
+        let target = temp.path().join("target");
+        fs::create_dir(&target).unwrap();
+        extract(&archive, &target).unwrap();
+        assert!(!target.join("pack-test.powerup.tar.gz").exists());
+        assert!(!target.join("pack-test.powerup.tar.gz.sha256").exists());
     }
 
     #[test]

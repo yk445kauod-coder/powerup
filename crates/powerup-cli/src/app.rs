@@ -22,11 +22,13 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 | Command::Run { .. }
                 | Command::Pack { .. }
                 | Command::Install { .. }
+                | Command::Verify { .. }
+                | Command::Integrate { .. }
                 | Command::Doctor
         )
     {
         anyhow::bail!(
-            "--json is supported by new, list, show, run, validate, pack, install and doctor"
+            "--json is supported by new, list, show, run, validate, pack, install, verify, integrate and doctor"
         );
     }
 
@@ -57,9 +59,15 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let store = open_store()?;
             commands::pack::run(&store, &name, output.as_deref(), force, printer, json)
         }
+        Command::Verify { path, sha256 } => {
+            commands::verify::run(&path, sha256.as_deref(), printer, json)
+        }
         Command::Install { path, force } => {
             let store = open_store()?;
             commands::install::run(&store, &path, force, printer, json)
+        }
+        Command::Integrate { path, force } => {
+            commands::integrate::run(path.as_deref(), force, printer, json)
         }
         Command::Import { command } => match command {
             ImportCommand::Skill {

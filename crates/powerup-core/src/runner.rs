@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
+use std::time::Duration;
 
 use tokio::process::Command;
 
 use crate::error::{Error, Result};
 use crate::model::Manifest;
-use crate::template::render;
+use crate::template::{render, render_value};
 use crate::validate::LoadedPowerup;
 
 /// Values supplied by the user, keyed by input name.
@@ -138,15 +139,15 @@ pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result
     };
     tracing::debug!(powerup = powerup.name(), command = ?args, "running powerup");
 
-    let direct = build_command(powerup, program, rest, &values, &options);
-    match execute(direct, options.capture).await {
+    let direct = build_command(powerup, program, rest, &values, &options)?;
+    match execute_with_timeout(powerup, direct, options.capture).await {
         Ok(mut outcome) => {
             outcome.command = args;
             Ok(outcome)
         }
         Err(error) => {
             if let Some(fallback) = fallback_command(&error, &args, powerup, &values, &options) {
-                let mut outcome = execute(fallback, options.capture).await?;
+                let mut outcome = execute_with_timeout(powerup, fallback?, options.capture).await?;
                 outcome.command = args;
                 Ok(outcome)
             } else {
@@ -156,15 +157,37 @@ pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result
     }
 }
 
+async fn execute_with_timeout(
+    powerup: &LoadedPowerup,
+    command: Command,
+    capture: bool,
+) -> Result<RunOutcome> {
+    let timeout = powerup
+        .manifest()
+        .run
+        .as_ref()
+        .and_then(|run| run.timeout_seconds);
+    let future = execute(command, capture);
+    match timeout {
+        Some(seconds) => tokio::time::timeout(Duration::from_secs(seconds), future)
+            .await
+            .map_err(|_| Error::Timeout {
+                name: powerup.name().to_owned(),
+                seconds,
+            })?,
+        None => future.await,
+    }
+}
+
 fn build_command(
     powerup: &LoadedPowerup,
     program: &str,
     args: &[String],
     values: &InputValues,
     options: &RunOptions,
-) -> Command {
+) -> Result<Command> {
     let mut command = Command::new(program);
-    command.args(args);
+    command.args(args).kill_on_drop(true);
 
     command
         .env("POWERUP_NAME", powerup.name())
@@ -174,6 +197,12 @@ fn build_command(
 
     for (name, value) in values {
         command.env(input_env_name(name), value);
+    }
+
+    if let Some(run) = &powerup.manifest().run {
+        for (key, template) in &run.env {
+            command.env(key, render_value(template, values)?);
+        }
     }
 
     if let Some(cwd) = &options.cwd {
@@ -192,7 +221,7 @@ fn build_command(
             .stderr(Stdio::inherit());
     }
 
-    command
+    Ok(command)
 }
 
 async fn execute(mut command: Command, capture: bool) -> Result<RunOutcome> {
@@ -232,7 +261,7 @@ fn fallback_command(
     powerup: &LoadedPowerup,
     values: &InputValues,
     options: &RunOptions,
-) -> Option<Command> {
+) -> Option<Result<Command>> {
     let Error::Spawn { source, .. } = error else {
         return None;
     };
@@ -266,7 +295,7 @@ fn fallback_command(
     _powerup: &LoadedPowerup,
     _values: &InputValues,
     _options: &RunOptions,
-) -> Option<Command> {
+) -> Option<Result<Command>> {
     None
 }
 

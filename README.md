@@ -42,6 +42,12 @@ powerup run examples/hello-powerup --input who=Rust
 - **Agent Skills compatible** — `POWERUP.md` accepts the same `name`, `description`,
   `license`, `compatibility`, `metadata` and `allowed-tools` frontmatter as `SKILL.md`.
   `powerup import skill` and `powerup export skill` move a powerup between the two layouts.
+- **Portable and verifiable** — packs are single `.powerup.tar.gz` archives with a
+  `sha256sum`-compatible `.sha256` sidecar, verified again on install.
+- **Bounded runtime** — a powerup can declare `run.env` and `run.timeout_seconds`,
+  so agents get the variables they expect and no command can hang forever.
+- **Project ready** — `powerup integrate` adds a local `./powerups` catalog and a
+  `powerup` entry to `.mcp.json` without touching unrelated servers.
 - **For people** — the CLI is friendly, streams output live and returns the exit code
   you expect.
 - **Rust native** — annotate a function with `#[powerup]` and it appears in the Rust
@@ -71,7 +77,7 @@ Windows uses the built-in PowerShell downloader.
 Pin a release or choose another directory:
 
 ```sh
-POWERUP_VERSION=v0.4.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.5.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
@@ -111,8 +117,13 @@ powerup run .
 powerup install .
 powerup run hello-powerup
 
-# 5. share it as a portable archive
-powerup pack hello-powerup
+# 5. share it as a verified portable archive
+powerup pack .
+powerup verify ./hello-powerup-0.1.0.powerup.tar.gz
+
+# 6. wire a project up for agents
+cd ..
+powerup integrate .
 ```
 
 Try the checked-in examples from the repository root:
@@ -181,6 +192,9 @@ inputs:
     description: The person, agent or thing to greet
 run:
   command: "echo Hello, {{who}}!"
+  env:
+    GREETING: "Hello, {{who}}"
+  timeout_seconds: 30
 ```
 
 | Field | Required | Rules |
@@ -193,6 +207,8 @@ run:
 | `inputs` | no | list of input declarations |
 | `kind` | no | `executable` (default) or `skill` |
 | `run.command` | for executable | command template, non-empty; forbidden when `kind: skill` |
+| `run.env` | no | extra environment variables rendered from inputs; keys must be valid and cannot start with `POWERUP_` |
+| `run.timeout_seconds` | no | integer from 1 to 86400; the process is killed when it expires |
 
 Unknown fields are rejected so a typo is an error instead of a silent surprise.
 
@@ -234,9 +250,12 @@ The powerup process receives:
 | `POWERUP_DIR` | powerup directory |
 | `POWERUP_MANIFEST` | path to `powerup.yaml` |
 | `POWERUP_INPUT_<NAME>` | each resolved input, uppercased with `-` → `_` |
+| `run.env` keys | each value rendered from the declared inputs |
 
 `powerup run` streams stdout and stderr directly and exits with the command's exit code.
-A command killed by a signal is reported and exits with code 1.
+A command killed by a signal is reported and exits with code 1. A powerup that declares
+`run.timeout_seconds` is killed after that many seconds and `powerup run` reports the
+timeout as an error.
 
 ### `POWERUP.md`
 
@@ -287,6 +306,9 @@ code-review/
 - required inputs do not declare defaults,
 - `run.command` is present for executable powerups, non-empty, tokenizes correctly and
   uses only declared inputs; skill powerups must not define it,
+- `run.env` keys are valid, do not use the reserved `POWERUP_` prefix, and their
+  templates use only declared inputs,
+- `run.timeout_seconds`, when present, is between 1 and 86400,
 - `POWERUP.md` exists and has a matching H1 heading,
 - optional frontmatter is valid, matches the manifest name and has a non-empty
   description no longer than 1024 characters.
@@ -305,8 +327,10 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 | `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
 | `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
 | `powerup run <name> [--input key=value]` | run a powerup and propagate its exit code |
-| `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive |
+| `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive and `.sha256` sidecar |
+| `powerup verify <pack> [--sha256 <hex>]` | verify a pack against its sidecar or an explicit digest |
 | `powerup install <path\|pack> [--force]` | install a validated directory or pack into `~/.powerup/powerups` |
+| `powerup integrate [path] [--force]` | add a `./powerups` catalog and `.mcp.json` entry to a project |
 | `powerup import skill <path> [--output <dir>] [--force]` | import `SKILL.md` as a skill powerup |
 | `powerup export skill <name> [--output <dir>] [--force]` | export a powerup as a `SKILL.md` directory |
 | `powerup doctor` | check environment, folders and settings |
@@ -361,13 +385,49 @@ powerup pack code-review --output ./dist/code-review.powerup.tar.gz
 ```
 
 Packing validates the powerup and refuses symlinks. The archive is written to a
-temporary file and renamed, so a failed pack never leaves a partial archive.
+temporary file and renamed, so a failed pack never leaves a partial archive. A
+`<archive>.sha256` sidecar is written next to it in `sha256sum` format.
+
+### `powerup verify`
+
+```sh
+powerup verify ./dist/code-review.powerup.tar.gz
+powerup verify ./dist/code-review.powerup.tar.gz --sha256 <expected-hex>
+```
+
+Without `--sha256`, the command reads the `.sha256` sidecar. It prints the verified
+digest and exits with 1 on a missing sidecar, malformed checksum or mismatch.
+
+### `powerup integrate`
+
+Sets a project up for agent use:
+
+```sh
+powerup integrate .
+powerup integrate ../my-project --force
+```
+
+It creates `./powerups`, then adds `powerup` to the `mcpServers` object in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "powerup": {
+      "command": "powerup",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Existing unrelated servers are preserved. Replacing an existing `powerup` entry requires
+`--force`. A malformed `.mcp.json` is reported instead of being overwritten.
 
 ### Machine-readable JSON
 
 `--json` turns the outputs agents need into stable JSON on stdout. It works with `new`,
-`list`, `show`, `run`, `validate`, `pack`, `install` and `doctor`; the process exit code
-keeps its usual meaning.
+`new`, `list`, `show`, `run`, `validate`, `pack`, `install`, `verify`, `integrate` and
+`doctor`; the process exit code keeps its usual meaning.
 
 ```sh
 powerup --json new review-helper --skill
@@ -375,6 +435,8 @@ powerup --json validate examples/hello-powerup
 powerup --json run examples/hello-powerup --input who=agent
 powerup --json pack examples/hello-powerup --output ./dist/hello.powerup.tar.gz
 powerup --json install ./dist/hello.powerup.tar.gz
+powerup --json verify ./dist/hello.powerup.tar.gz
+powerup --json integrate .
 powerup --json doctor
 ```
 
@@ -408,9 +470,11 @@ failed install does not leave a half-written powerup behind.
 powerup install ./dist/code-review.powerup.tar.gz
 ```
 
+When the archive has a `.sha256` sidecar, `install` verifies it before extraction.
 Extraction rejects absolute paths, `..`, symlinks, hard links, duplicate entries and
 archives with more than 4096 entries or 128 MiB of uncompressed content. The extracted
-powerup is validated before it is moved into place.
+powerup is validated before it is moved into place. A missing sidecar produces a
+warning; a mismatched sidecar aborts the install.
 
 ### `powerup import skill`
 
@@ -451,7 +515,7 @@ It exposes four concrete surfaces:
 | Surface | What it provides |
 | --- | --- |
 | `tools/list` | `powerup` management tool plus one tool per powerup |
-| `tools/call` | management actions `list`, `show`, `run`, `validate`, or a direct per-powerup call |
+| `tools/call` | management actions `list`, `show`, `run`, `validate`, `verify`, or a direct per-powerup call |
 | `resources/list`, `resources/read` | every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
 | `prompts/list`, `prompts/get` | every powerup as a prompt, with an optional `task` argument |
 
@@ -468,6 +532,7 @@ The management tool still accepts the original shape:
 | `show` | `name` | manifest fields, inputs, command, docs, paths and scope |
 | `run` | `name`, optional `inputs` | command, stdout, stderr, exit code and success |
 | `validate` | `name` (a directory or `powerup.yaml`) | valid flag, error/warning counts and structured issues |
+| `verify` | `name` (an archive), optional `checksum` | verified flag, digest and sidecar path |
 
 Example MCP client configuration:
 

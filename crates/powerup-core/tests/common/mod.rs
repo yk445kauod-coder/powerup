@@ -86,6 +86,7 @@ pub fn write_manifest(root: &Path, name: &str, command: &str, inputs: Vec<InputS
         inputs,
         run: Some(RunSpec {
             command: command.to_owned(),
+            ..RunSpec::default()
         }),
         kind: powerup_core::PowerupKind::Executable,
     };

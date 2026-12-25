@@ -41,7 +41,7 @@ if [ -z "$VERSION" ]; then
     VERSION="$(fetch "https://api.github.com/repos/$REPO/releases/latest" \
         | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' \
         | head -n 1)"
-    [ -n "$VERSION" ] || die "could not find the latest release; set POWERUP_VERSION=v0.4.0"
+    [ -n "$VERSION" ] || die "could not find the latest release; set POWERUP_VERSION=v0.5.0"
 fi
 
 case "$VERSION" in
