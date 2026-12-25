@@ -8,3 +8,6 @@
 # Python helper caches
 __pycache__/
 *.pyc
+
+# Blender backup files
+*.blend1

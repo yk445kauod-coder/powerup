@@ -23,6 +23,9 @@ All notable changes to Powerup are documented here. The format follows
 
 - The README now documents inspection-before-execution, the plan command, and
   the MCP `plan` action.
+- The README ships a Blender-rendered hero, a static flow diagram, a real CLI
+  capture and a four-second looping demo. The Mermaid block was replaced so the
+  page renders in clients that cannot render rich diagrams.
 
 ## [0.9.0] - 2026-12-25
 

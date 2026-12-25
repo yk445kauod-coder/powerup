@@ -21,6 +21,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#demo">Demo</a> ·
   <a href="#the-three-kinds">Kinds</a> ·
   <a href="#format">Format</a> ·
   <a href="#cli-reference">CLI</a> ·
@@ -40,7 +41,7 @@
 
 | Start here | Go deeper |
 | --- | --- |
-| [Install](#install) · [Quick start](#quick-start) · [The three kinds](#the-three-kinds) · [How it works](#how-it-works) · [Examples](#examples) | [Format](#format) · [CLI reference](#cli-reference) · [MCP server](#mcp-server) · [Library](#library) · [Security](#security-and-trust) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Development](#development) |
+| [Install](#install) · [Quick start](#quick-start) · [Demo](#demo) · [The three kinds](#the-three-kinds) · [How it works](#how-it-works) · [Examples](#examples) | [Format](#format) · [CLI reference](#cli-reference) · [MCP server](#mcp-server) · [Library](#library) · [Security](#security-and-trust) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Development](#development) |
 
 ---
 
@@ -107,6 +108,27 @@ Hello, Rust!
 
 No server. No build step. The flow read the child powerup's captured stdout, skipped
 the signature step when it was empty, and rendered one final output.
+
+<p align="center">
+  <img src="assets/demo/terminal.png" width="900" alt="Terminal screenshot: powerup plan renders the exact echo command, then powerup run prints Hello, Rust!">
+</p>
+
+---
+
+## Demo
+
+<p align="center">
+  <img src="assets/demo/demo.gif" width="900" alt="Animated 3D Powerup demo: a white rounded tile with an orange disc and black sparkle, flanked by floating plan and run terminal cards">
+</p>
+
+<p align="center">
+  <sub><b>Blender-rendered loop.</b> <a href="assets/demo/hero.png">Hero still</a> · <a href="assets/demo/powerup-demo.mp4">MP4</a> · <a href="demo/README.md">scene source</a></sub>
+</p>
+
+The demo is generated from geometry and text in Blender, not a screenshot of a
+mockup: the plan/run cards show the same commands the CLI runs, and the motion is
+a four-second camera loop. The terminal image above is captured from the real
+`powerup` binary.
 
 ---
 
@@ -322,19 +344,14 @@ my-powerup/
 └── fixtures/        # optional: offline inputs used by tests
 ```
 
-```mermaid
-flowchart LR
-    A["powerup.yaml"] --> B["powerup validate"]
-    B --> C{"kind"}
-    C -->|executable| D["run.command"]
-    C -->|flow| E["flow.steps"]
-    C -->|skill| F["POWERUP.md"]
-    D --> G["child process"]
-    E --> G
-    F --> H["MCP prompt / resource"]
-    G --> I["stdout, stderr, exit code"]
-    G --> J["--json result"]
-```
+<p align="center">
+  <img src="assets/demo/how-it-works.png" width="900" alt="How a powerup runs: powerup.yaml, validate, execute, and serve over MCP, with a live validate and run terminal strip">
+</p>
+
+The same contract drives all three paths: validate the manifest and docs, route by
+`kind`, then execute locally or expose the result to agents over MCP. The diagram is
+a static image, so it renders on GitHub, in editors, and in terminals that do not
+support rich diagrams.
 
 ### Resolution order
 
@@ -1017,7 +1034,13 @@ powerup/
 │   └── ...                # skills and integrations
 ├── assets/
 │   ├── logo.jpg
-│   └── logo.svg
+│   ├── logo.svg
+│   └── demo/              # Blender stills, terminal capture, GIF and MP4
+├── demo/
+│   ├── powerup_demo.py    # Blender scene source
+│   ├── capture_terminal.py
+│   ├── render.sh
+│   └── powerup-demo.blend
 ├── scripts/
 │   ├── install.sh         # Linux/macOS binary installer
 │   └── install.ps1        # Windows binary installer
