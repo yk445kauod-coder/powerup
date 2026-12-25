@@ -28,6 +28,9 @@ All notable changes to Powerup are documented here. The format follows
 
 - Validation now checks flow step ids, step ambiguity, template references,
   command/env/timeout rules and flow output templates.
+- README rebuilt around a scannable install path, 60-second tour, kind comparison,
+  format reference, CLI/MCP tables, library map, security model, troubleshooting
+  and FAQ, with corrected platform and prebuilt-binary guidance.
 - README documents the flow format, conditions, state keys and CLI/MCP behaviour.
 
 ## [0.8.0] - 2026-12-25
