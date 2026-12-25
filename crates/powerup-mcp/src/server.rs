@@ -4,7 +4,7 @@ use anyhow::Context;
 use powerup_core::model::value_to_string;
 use powerup_core::{
     InputKind, InputValues, LoadedPowerup, Paths, PowerupDoc, RunOptions, RunOutcome, Store,
-    run_powerup,
+    run_powerup, run_tests,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
@@ -300,7 +300,9 @@ impl Server {
 
     async fn tool_payload(&self, arguments: &Value) -> std::result::Result<(Value, bool), String> {
         let Some(action) = arguments.get("action").and_then(Value::as_str) else {
-            return Err("missing `action`; use list, show or run".to_owned());
+            return Err(
+                "missing `action`; use list, show, run, test, validate or verify".to_owned(),
+            );
         };
 
         match action {
@@ -357,6 +359,33 @@ impl Server {
                 let success = outcome.success();
                 Ok((run_payload(&powerup, outcome), !success))
             }
+            "test" => {
+                let powerup = self.resolve(required_name(arguments, "test")?)?;
+                let results = run_tests(&powerup)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let passed = results.iter().filter(|result| result.passed).count();
+                let failed = results.len() - passed;
+                Ok((
+                    json!({
+                        "name": powerup.name(),
+                        "version": powerup.version(),
+                        "total": results.len(),
+                        "passed": passed,
+                        "failed": failed,
+                        "tests": results.iter().map(|result| json!({
+                            "name": result.name,
+                            "path": result.path.display().to_string(),
+                            "passed": result.passed,
+                            "exitCode": result.exit_code,
+                            "failures": result.failures,
+                            "stdout": result.stdout,
+                            "stderr": result.stderr,
+                        })).collect::<Vec<_>>(),
+                    }),
+                    failed > 0,
+                ))
+            }
             "validate" => {
                 let target = required_name(arguments, "validate")?;
                 let report = powerup_core::validate_path(Path::new(target))
@@ -372,7 +401,7 @@ impl Server {
                 Ok((verify_payload(&outcome), false))
             }
             other => Err(format!(
-                "unknown action `{other}`; use list, show, run, validate or verify"
+                "unknown action `{other}`; use list, show, run, test, validate or verify"
             )),
         }
     }
@@ -494,7 +523,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
             "title": "Powerup",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
+        "instructions": "Every powerup is exposed as its own tool; executable powerups run, skill powerups return their instructions. Use `powerup` with action `list`, `show`, `run`, `test`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load skills through prompts."
     })
 }
 
@@ -502,18 +531,18 @@ fn tool_descriptor() -> Value {
     json!({
         "name": "powerup",
         "title": "Powerup",
-        "description": "List, inspect, validate, verify or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `validate` (check a directory or powerup.yaml and return structured issues), `verify` (check a pack against its .sha256 sidecar or a supplied checksum).",
+        "description": "List, inspect, validate, test, verify or run a reusable powerup. Actions: `list` (discover powerups in ./powerups and ~/.powerup/powerups), `show` (return manifest, inputs and POWERUP.md for a name or path), `run` (execute a powerup with inputs and return its output, stderr and exit code), `test` (run declarative tests/*.yaml scenarios), `validate` (check a directory or powerup.yaml and return structured issues), `verify` (check a pack against its .sha256 sidecar or a supplied checksum).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["list", "show", "run", "validate", "verify"],
+                    "enum": ["list", "show", "run", "test", "validate", "verify"],
                     "description": "What to do with the powerup catalog."
                 },
                 "name": {
                     "type": "string",
-                    "description": "Powerup name or path. Required for show, run, validate and verify."
+                    "description": "Powerup name or path. Required for show, run, test, validate and verify."
                 },
                 "checksum": {
                     "type": "string",

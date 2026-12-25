@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use crate::error::{Error, Result};
-use crate::model::Manifest;
+use crate::model::{Manifest, WorkingDirectory};
 use crate::template::{render, render_value};
 use crate::validate::LoadedPowerup;
 
@@ -207,7 +207,15 @@ fn build_command(
         }
     }
 
-    if let Some(cwd) = &options.cwd {
+    let cwd = options.cwd.clone().or_else(|| {
+        powerup
+            .manifest()
+            .run
+            .as_ref()
+            .filter(|run| run.cwd == WorkingDirectory::Powerup)
+            .map(|_| powerup.root().to_path_buf())
+    });
+    if let Some(cwd) = &cwd {
         command.current_dir(cwd);
     }
 

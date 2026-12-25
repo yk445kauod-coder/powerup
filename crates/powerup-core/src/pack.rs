@@ -1,7 +1,7 @@
 //! Portable `.powerup.tar.gz` archives.
 //!
-//! Packs contain the two required powerup files plus any `scripts/`,
-//! `references/` or `assets/` trees. Extraction is deliberately strict: only
+//! Packs contain the two required powerup files plus every supporting file,
+//! including `scripts/`, `references/`, `assets/`, `tests/` and fixtures. Extraction is deliberately strict: only
 //! regular files and directories are accepted, paths may not escape the target
 //! directory, and both entry count and uncompressed size are bounded.
 

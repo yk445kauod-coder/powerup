@@ -1,0 +1,11 @@
+name: returns structured JSON rows
+inputs:
+  pdf: fixtures/simple-table.pdf
+  format: json
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - '"header": ["Name", "Role", "Team"]'
+    - '"Name": "Ada"'
+    - '"Role": "Maintainer"'

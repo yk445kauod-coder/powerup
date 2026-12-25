@@ -1,0 +1,31 @@
+name: pdf-table
+version: 0.1.0
+description: Extract a positioned text table from a PDF page without external PDF packages.
+author: Powerup Library
+category: data
+tags:
+  - pdf
+  - tables
+  - extraction
+  - data
+inputs:
+  - name: pdf
+    type: string
+    required: true
+    description: Path to the PDF file.
+  - name: format
+    type: string
+    default: csv
+    choices:
+      - csv
+      - json
+    description: Output format.
+  - name: page
+    type: integer
+    default: 1
+    description: 1-based page number; use 0 for every content stream.
+run:
+  command: 'python3 scripts/pdf_table.py "{{pdf}}" --format {{format}} --page {{page}}'
+  cwd: powerup
+  timeout_seconds: 60
+kind: executable

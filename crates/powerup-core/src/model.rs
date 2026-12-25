@@ -231,6 +231,26 @@ pub struct RunSpec {
     /// Kill the command after this many seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<u64>,
+    /// Working directory for the command. The default keeps the caller's cwd.
+    #[serde(default, skip_serializing_if = "WorkingDirectory::is_inherit")]
+    pub cwd: WorkingDirectory,
+}
+
+/// Where a powerup command runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkingDirectory {
+    /// Inherit the caller's working directory.
+    #[default]
+    Inherit,
+    /// Run from the powerup's own directory.
+    Powerup,
+}
+
+impl WorkingDirectory {
+    pub const fn is_inherit(&self) -> bool {
+        matches!(self, Self::Inherit)
+    }
 }
 
 /// Converts a YAML scalar into the canonical string form used for substitution.

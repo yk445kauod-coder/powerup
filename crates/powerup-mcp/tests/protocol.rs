@@ -157,7 +157,7 @@ async fn ping_and_tools_list_work() {
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["action"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["action"]["enum"],
-        json!(["list", "show", "run", "validate", "verify"])
+        json!(["list", "show", "run", "test", "validate", "verify"])
     );
 }
 
@@ -670,4 +670,28 @@ async fn verifies_a_packed_archive() {
     assert!(!is_error);
     assert_eq!(payload["verified"], true);
     assert_eq!(payload["checksum"], packed.checksum);
+}
+
+#[tokio::test]
+async fn runs_declarative_tests_through_the_powerup_tool() {
+    let sandbox = Sandbox::new();
+    let root = write_powerup(&sandbox, "tested-powerup", "echo Hello", NO_INPUTS);
+    fs::create_dir(root.join("tests")).unwrap();
+    fs::write(
+        root.join("tests/hello.yaml"),
+        "name: says hello\nexpect:\n  stdout_contains:\n    - Hello\n",
+    )
+    .unwrap();
+
+    let response = respond(
+        &sandbox.server(),
+        &call_message(99, json!({ "action": "test", "name": "tested-powerup" })),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert_eq!(payload["total"], 1);
+    assert_eq!(payload["passed"], 1);
+    assert_eq!(payload["failed"], 0);
+    assert_eq!(payload["tests"][0]["passed"], true);
 }

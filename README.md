@@ -51,8 +51,11 @@ powerup run examples/hello-powerup --input who=Rust
   sandbox that grants only the network, files and commands they declare.
 - **Discoverable** — `powerup search` and `powerup install <name> --registry <url>`
   read a plain JSON registry, so teams can share a catalog from a static file or CDN.
-- **Bounded runtime** — a powerup can declare `run.env` and `run.timeout_seconds`,
-  so agents get the variables they expect and no command can hang forever.
+- **Bounded runtime** — a powerup can declare `run.env`, `run.timeout_seconds` and
+  `run.cwd: powerup`, so agents get the variables they expect, scripts find their
+  fixtures, and no command can hang forever.
+- **Testable** — executable powerups ship declarative `tests/*.yaml`; `powerup new`
+  scaffolds a passing test and `powerup test` runs the suite offline.
 - **Project ready** — `powerup integrate` adds a local `./powerups` catalog and a
   `powerup` entry to `.mcp.json` without touching unrelated servers.
 - **Integrated example** — `examples/wowdgits` packages the live wowdgits widget
@@ -86,7 +89,7 @@ Windows uses the built-in PowerShell downloader.
 Pin a release or choose another directory:
 
 ```sh
-POWERUP_VERSION=v0.7.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
+POWERUP_VERSION=v0.8.0 POWERUP_INSTALL_DIR="$HOME/bin" sh scripts/install.sh
 ```
 
 You can also download an archive from the
@@ -169,9 +172,10 @@ powerup export skill code-review --output ./code-review-skill
 
 ## Powerup Library
 
-The repository ships a large, validated catalog under `powerups/`: **76 reusable
+The repository ships a large, validated catalog under `powerups/`: **77 reusable
 powerups across 19 categories**, including engineering, security, AI, data, design,
-writing, product, operations, mobile and four executable automation powerups.
+writing, product, operations, mobile, a self-contained PDF table extractor and four
+executable automation powerups.
 Browse [`powerups/README.md`](powerups/README.md) and the generated
 [`powerups/CATALOG.md`](powerups/CATALOG.md).
 
@@ -207,7 +211,7 @@ hello-powerup/
 ```
 
 An executable powerup also has a `run.command`. A skill powerup sets `kind: skill`
-and may keep `scripts/`, `references/` and `assets/` next to the two required files.
+and may keep `scripts/`, `references/`, `assets/`, `tests/` and `fixtures/` next to the two required files.
 
 `powerup list` reads `./powerups` in the current project and `~/.powerup/powerups` for
 installed powerups. `powerup new` creates `./<name>`; a freshly created powerup can be run
@@ -243,6 +247,7 @@ run:
   env:
     GREETING: "Hello, {{who}}"
   timeout_seconds: 30
+  cwd: inherit
 ```
 
 | Field | Required | Rules |
@@ -258,6 +263,7 @@ run:
 | `run.command` | for executable | command template, non-empty; forbidden when `kind: skill` |
 | `run.env` | no | extra environment variables rendered from inputs; keys must be valid and cannot start with `POWERUP_` |
 | `run.timeout_seconds` | no | integer from 1 to 86400; the process is killed when it expires |
+| `run.cwd` | no | `inherit` (default) or `powerup`; use `powerup` for commands that ship relative scripts and fixtures |
 | `sandbox` | no | `true` enforces `permissions` with Landlock + seccomp on Linux |
 | `permissions.network` | no | allow sockets; default `false` |
 | `permissions.files.read` | no | paths readable by the command; relative paths resolve from the powerup directory |
@@ -403,6 +409,7 @@ code-review/
 - `run.env` keys are valid, do not use the reserved `POWERUP_` prefix, and their
   templates use only declared inputs,
 - `run.timeout_seconds`, when present, is between 1 and 86400,
+- `run.cwd`, when present, is `inherit` or `powerup`,
 - `sandbox` permissions are coherent: no `..` in relative paths, command entries are
   executables rather than command lines, and `run.command` is in the command allowlist,
 - `POWERUP.md` exists and has a matching H1 heading,
@@ -411,6 +418,39 @@ code-review/
 
 Errors exit with code 1. Warnings are printed but exit with code 0.
 
+### Declarative tests
+
+An executable powerup can ship `tests/*.yaml`. Each file runs the powerup with
+declared inputs and checks its result. This is how an agent verifies a capability
+before installing or trusting it.
+
+```yaml
+name: extracts the header and first row
+inputs:
+  pdf: fixtures/simple-table.pdf
+  format: csv
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+```
+
+- `name` is optional; the file stem is used otherwise.
+- `inputs` is a string map passed through normal input validation.
+- `expect.exit_code` defaults to `0`.
+- `stdout_contains` and `stderr_contains` are substring assertions.
+
+Run every test with:
+
+```sh
+powerup test ./my-powerup
+powerup --json test ./my-powerup
+```
+
+The command exits `1` if any test fails and prints the failing assertion plus a
+short output excerpt. A missing `tests/` directory is an error, not a silent pass.
+
 ## CLI reference
 
 Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
@@ -418,11 +458,12 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 | Command | What it does |
 | --- | --- |
-| `powerup new <name> [--skill] [--category <category>]` | create `./<name>/POWERUP.md` and `./<name>/powerup.yaml` |
+| `powerup new <name> [--skill] [--category <category>]` | create `./<name>/POWERUP.md`, `powerup.yaml`, and a passing `tests/hello.yaml` for executable powerups |
 | `powerup list [--category <c>] [--tag <t>] [--kind <k>]` | list local and installed powerups with health warnings |
 | `powerup show <name>` | show metadata, inputs, command and `POWERUP.md` |
 | `powerup catalog [path] [--output <file>] [--markdown]` | validate and index a catalog tree, detecting duplicate names |
 | `powerup validate [path]` | validate a powerup directory or `powerup.yaml` |
+| `powerup test [path\|name]` | run declarative `tests/*.yaml` scenarios with input/output assertions |
 | `powerup run <name> [--input key=value] [--sandbox]` | run a powerup, optionally enforcing its permissions, and propagate its exit code |
 | `powerup pack <name> [--output <file>] [--force]` | create a portable `.powerup.tar.gz` archive and `.sha256` sidecar |
 | `powerup verify <pack> [--sha256 <hex>] [--public-key <hex>] [--require-signature]` | verify a checksum and optionally an Ed25519 signature |
@@ -440,9 +481,9 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 ### `powerup new`
 
 Creates a complete, valid executable powerup with a greeting command, a README-style
-`POWERUP.md` and no placeholders or TODOs. Pass `--skill` to create an
-instruction-only skill with Agent Skills frontmatter and no `run` command. Pass
-`--category engineering` to write the catalog category. Refuses to overwrite an
+`POWERUP.md`, a passing `tests/hello.yaml`, and no placeholders or TODOs. Pass `--skill`
+to create an instruction-only skill with Agent Skills frontmatter and no `run` command.
+Pass `--category engineering` to write the catalog category. Refuses to overwrite an
 existing folder.
 
 ### `powerup list`
@@ -489,6 +530,17 @@ powerup validate examples/hello-powerup
 powerup validate examples/hello-powerup/powerup.yaml
 ```
 
+### `powerup test`
+
+Runs the declarative tests in `tests/` against an executable powerup. This is the
+verification step an agent should run after creating or updating a capability.
+
+```sh
+powerup test ./my-powerup
+powerup test pdf-table
+powerup --json test ./my-powerup
+```
+
 ### `powerup run`
 
 ```sh
@@ -503,7 +555,7 @@ Unknown or missing inputs produce a clear error before the command starts.
 ### `powerup pack`
 
 Creates a gzip-compressed tar archive containing `powerup.yaml`, `POWERUP.md` and every
-supporting `scripts/`, `references/` or `assets/` file. The default output is
+supporting `scripts/`, `references/`, `assets/`, `tests/` or `fixtures/` file. The default output is
 `./<name>-<version>.powerup.tar.gz`.
 
 ```sh
@@ -629,8 +681,8 @@ Existing unrelated servers are preserved. Replacing an existing `powerup` entry 
 ### Machine-readable JSON
 
 `--json` turns the outputs agents need into stable JSON on stdout. It works with `new`,
-`list`, `show`, `run`, `validate`, `pack`, `install`, `verify`, `search`, `key`, `sign`,
-`integrate` and `doctor`; the process exit code keeps its usual meaning.
+`list`, `show`, `run`, `validate`, `test`, `pack`, `install`, `verify`, `search`, `key`,
+`sign`, `integrate` and `doctor`; the process exit code keeps its usual meaning.
 
 ```sh
 powerup --json new review-helper --skill
@@ -731,7 +783,7 @@ It exposes four concrete surfaces:
 | Surface | What it provides |
 | --- | --- |
 | `tools/list` | `powerup` management tool plus one tool per powerup |
-| `tools/call` | management actions `list`, `show`, `run`, `validate`, `verify`, or a direct per-powerup call |
+| `tools/call` | management actions `list`, `show`, `run`, `test`, `validate`, `verify`, or a direct per-powerup call |
 | `resources/list`, `resources/read` | every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
 | `prompts/list`, `prompts/get` | every powerup as a prompt, with an optional `task` argument |
 
@@ -847,7 +899,7 @@ powerup/
 │   ├── powerup-cli/       # the `powerup` binary
 │   ├── powerup-macros/    # the #[powerup] attribute macro
 │   └── powerup-mcp/       # stdio MCP server with tools, resources and prompts
-├── powerups/               # validated 76-entry library, 19 categories
+├── powerups/               # validated 77-entry library, 19 categories
 │   ├── CATALOG.md
 │   ├── catalog.json
 │   ├── collections/

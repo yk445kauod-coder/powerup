@@ -1,6 +1,6 @@
 # Powerup Library
 
-76 powerups across 19 categories.
+77 powerups across 19 categories.
 
 ## ai (4)
 
@@ -47,12 +47,13 @@
 | [`thumbnail-brief`](creator/thumbnail-brief/POWERUP.md) | 0.1.0 | skill | Design a thumbnail concept that is legible, honest, and clickable at small sizes. |
 | [`video-shotlist`](creator/video-shotlist/POWERUP.md) | 0.1.0 | skill | Plan a video with a hook, a shot list, b-roll, captions, and a clear call to action. |
 
-## data (4)
+## data (5)
 
 | Powerup | Version | Kind | Description |
 | --- | --- | --- | --- |
 | [`analytics-plan`](data/analytics-plan/POWERUP.md) | 0.1.0 | skill | Turn a product question into a measurable analysis plan with definitions, segments, and decision rules. |
 | [`data-quality`](data/data-quality/POWERUP.md) | 0.1.0 | skill | Define and test the freshness, completeness, uniqueness, and validity rules that make a dataset trustworthy. |
+| [`pdf-table`](data/pdf-table/POWERUP.md) | 0.1.0 | executable | Extract a positioned text table from a PDF page without external PDF packages. |
 | [`sql-review`](data/sql-review/POWERUP.md) | 0.1.0 | skill | Review SQL for correctness, performance, transaction safety, and data exposure before it reaches production. |
 | [`visualization-review`](data/visualization-review/POWERUP.md) | 0.1.0 | skill | Review a chart or dashboard for truthful encoding, readable hierarchy, and the decision it supports. |
 

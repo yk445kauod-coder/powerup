@@ -18,6 +18,7 @@ pub mod signing;
 pub mod skill;
 pub mod store;
 pub mod template;
+pub mod testing;
 pub mod validate;
 
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
@@ -25,7 +26,7 @@ pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
 pub use error::{Error, Result};
 pub use model::{
     DOC_FILE, FilePermissions, InputKind, InputSpec, MANIFEST_FILE, Manifest, Permissions,
-    PowerupKind, RunSpec,
+    PowerupKind, RunSpec, WorkingDirectory,
 };
 pub use paths::{HOME_ENV, Paths};
 pub use registry::{RegisteredPowerup, RegistryError};
@@ -41,6 +42,9 @@ pub use signing::{
 pub use skill::{SkillExport, SkillImport, export_skill, import_skill};
 pub use store::{Discovery, DiscoveryProblem, InstallOutcome, ListedPowerup, Scope, Store};
 pub use template::{TemplateError, render, split_command};
+pub use testing::{
+    TestCase, TestExpectation, TestResult, TestSpec, load_tests, run_test, run_tests,
+};
 pub use validate::{
     LoadedPowerup, Severity, ValidationIssue, ValidationReport, manifest_issues,
     validate_input_name, validate_name, validate_path,

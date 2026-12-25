@@ -7,6 +7,7 @@ const LONG_ABOUT: &str = "Powerup is a small, self-contained unit that people an
 const AFTER_HELP: &str = "Examples:
   powerup new hello-powerup
   powerup validate hello-powerup
+  powerup test hello-powerup
   powerup run hello-powerup --input who=Rust
   powerup install ./hello-powerup
   powerup pack hello-powerup
@@ -96,6 +97,12 @@ pub enum Command {
     Show {
         /// Powerup name or path
         name: String,
+    },
+
+    /// Run the declarative tests in a powerup's tests/ directory
+    Test {
+        /// Powerup directory, name, or powerup.yaml (defaults to .)
+        target: Option<String>,
     },
 
     /// Validate powerup.yaml and POWERUP.md

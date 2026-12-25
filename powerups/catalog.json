@@ -21,7 +21,7 @@
       "name": "creator"
     },
     {
-      "count": 4,
+      "count": 5,
       "name": "data"
     },
     {
@@ -77,7 +77,7 @@
       "name": "writing"
     }
   ],
-  "count": 76,
+  "count": 77,
   "powerups": [
     {
       "category": "ai",
@@ -389,6 +389,21 @@
         "data-quality",
         "analytics",
         "testing"
+      ],
+      "version": "0.1.0"
+    },
+    {
+      "category": "data",
+      "description": "Extract a positioned text table from a PDF page without external PDF packages.",
+      "docPath": "powerups/data/pdf-table/POWERUP.md",
+      "kind": "executable",
+      "name": "pdf-table",
+      "path": "powerups/data/pdf-table",
+      "tags": [
+        "pdf",
+        "tables",
+        "extraction",
+        "data"
       ],
       "version": "0.1.0"
     },

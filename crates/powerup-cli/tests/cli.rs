@@ -90,12 +90,20 @@ fn new_creates_a_valid_runnable_powerup() {
     let doc = fs::read_to_string(root.join("POWERUP.md")).unwrap();
     assert!(doc.starts_with("---\nname: hello-powerup\n"));
     assert!(doc.contains("# hello-powerup\n"));
+    assert!(root.join("tests/hello.yaml").is_file());
 
     sandbox
         .cmd()
         .args(["validate", "hello-powerup"])
         .assert()
         .success();
+
+    sandbox
+        .cmd()
+        .args(["test", "hello-powerup"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed"));
 
     sandbox
         .cmd()
@@ -486,6 +494,7 @@ fn help_lists_every_command() {
         .stdout(predicate::str::contains("catalog"))
         .stdout(predicate::str::contains("show"))
         .stdout(predicate::str::contains("validate"))
+        .stdout(predicate::str::contains("test"))
         .stdout(predicate::str::contains("run"))
         .stdout(predicate::str::contains("install"))
         .stdout(predicate::str::contains("verify"))
@@ -753,7 +762,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, run, validate, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, run, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
@@ -840,7 +849,19 @@ fn json_new_reports_the_scaffolded_files() {
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(value["name"], "agent-kit");
     assert_eq!(value["kind"], "skill");
-    assert_eq!(value["files"].as_array().unwrap().len(), 2);
+    assert!(
+        value["files"]["manifest"]
+            .as_str()
+            .unwrap()
+            .ends_with("powerup.yaml")
+    );
+    assert!(
+        value["files"]["doc"]
+            .as_str()
+            .unwrap()
+            .ends_with("POWERUP.md")
+    );
+    assert!(value["files"]["test"].is_null());
     assert!(sandbox.project().join("agent-kit/POWERUP.md").is_file());
 }
 
@@ -1352,4 +1373,53 @@ fn catalog_writes_json_and_markdown_and_rejects_duplicates() {
         .assert()
         .code(1)
         .stdout(predicate::str::contains("hello-powerup"));
+}
+
+#[test]
+fn test_command_runs_declarative_tests_and_reports_failures() {
+    let sandbox = Sandbox::new();
+    let root = write_local(&sandbox, "tested-powerup", "echo Hello", NO_INPUTS);
+    fs::create_dir(root.join("tests")).unwrap();
+    fs::write(
+        root.join("tests/passing.yaml"),
+        "name: says hello\ninputs: {}\nexpect:\n  stdout_contains:\n    - Hello\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/failing.yaml"),
+        "name: catches a missing string\ninputs: {}\nexpect:\n  stdout_contains:\n    - Nope\n",
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args(["test", root.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("2 test(s)"))
+        .stdout(predicate::str::contains("says hello"))
+        .stdout(predicate::str::contains("catches a missing string"))
+        .stdout(predicate::str::contains("stdout did not contain `Nope`"));
+
+    sandbox
+        .cmd()
+        .args(["--json", "test", root.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("\"total\": 2"))
+        .stdout(predicate::str::contains("\"passed\": 1"))
+        .stdout(predicate::str::contains("\"failed\": 1"));
+}
+
+#[test]
+fn test_command_requires_a_tests_directory() {
+    let sandbox = Sandbox::new();
+    let root = write_local(&sandbox, "untested-powerup", "echo Hello", NO_INPUTS);
+
+    sandbox
+        .cmd()
+        .args(["test", root.to_str().unwrap()])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("no test files found"));
 }

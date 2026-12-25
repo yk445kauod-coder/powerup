@@ -1,6 +1,6 @@
 # Powerup Library
 
-A curated, validated catalog of **76 reusable powerups** across **19 categories**, built for
+A curated, validated catalog of **77 reusable powerups** across **19 categories**, built for
 people and AI agents. Every entry has a `powerup.yaml`, a detailed `POWERUP.md`, and a
 stable name. Executable entries run through `powerup run`; skill entries can be installed,
 exported as `SKILL.md`, or served through MCP.
@@ -47,7 +47,7 @@ powerup catalog powerups --output powerups/CATALOG.md
 | `architecture` | 4 | system design, ADRs, APIs, scalability |
 | `devops` | 4 | CI, containers, Kubernetes, incidents |
 | `security` | 4 | security review, threat modeling, secrets, dependencies |
-| `data` | 4 | SQL, quality, analytics, visualization |
+| `data` | 5 | SQL, quality, analytics, visualization, PDF tables |
 | `ai` | 4 | prompts, RAG, agents, evals |
 | `product` | 4 | PRDs, research, prioritization, launch |
 | `writing` | 4 | technical writing, docs, release notes, editing |
@@ -65,7 +65,8 @@ powerup catalog powerups --output powerups/CATALOG.md
 The complete generated table is in [`CATALOG.md`](CATALOG.md).
 
 The four `automation` entries use POSIX `sh`, `git`, `find`, and `grep`; on Windows,
-run them under WSL or Git Bash.
+run them under WSL or Git Bash. `data/pdf-table` is a self-contained executable that
+extracts positioned text tables from PDFs using only the Python standard library.
 
 ## Featured collections
 
@@ -92,6 +93,8 @@ powerups/<category>/<name>/
   POWERUP.md      # agent instructions, frontmatter, workflow, safety
   scripts/        # optional helper scripts (copied by export/pack)
   references/     # optional checklists and durable notes
+  tests/          # optional declarative tests/*.yaml for executable entries
+  fixtures/       # optional offline inputs used by tests
 ```
 
 An entry is valid only when the H1 matches the name, the manifest and documentation
@@ -116,7 +119,8 @@ workflow before it acts.
 
 - Skills state when to use them, a concrete workflow, a quality bar, an output shape,
   and safety limits.
-- Executable entries are bounded by default and print a clear command in their docs.
+- Executable entries are bounded by default, print a clear command in their docs,
+  and ship `tests/*.yaml` that `powerup test` can run offline.
 - No entry contains live credentials, customer data, or hidden network dependencies in
   its instructions.
 - The catalog is validated in CI; broken entries fail the build.

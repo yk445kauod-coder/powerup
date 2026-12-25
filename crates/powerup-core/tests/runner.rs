@@ -388,3 +388,24 @@ run:
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn run_cwd_can_use_the_powerup_directory() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("cwd-powerup");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: cwd-powerup\nversion: 0.1.0\ndescription: cwd test\ninputs: []\nrun:\n  command: 'cat marker.txt'\n  cwd: powerup\n",
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), "# cwd-powerup\n\nDocs.\n").unwrap();
+    fs::write(root.join("marker.txt"), "inside\n").unwrap();
+
+    let powerup = LoadedPowerup::load(&root).unwrap();
+    let outcome = run_powerup(&powerup, RunOptions::captured(InputValues::new()))
+        .await
+        .unwrap();
+    assert!(outcome.success());
+    assert_eq!(outcome.stdout.as_deref(), Some("inside\n"));
+}

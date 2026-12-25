@@ -1,0 +1,7 @@
+name: greets a named input
+inputs:
+  who: Rust
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Hello, Rust!"

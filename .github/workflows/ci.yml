@@ -82,6 +82,10 @@ jobs:
         run: ./target/debug/powerup run git-changelog --input count=5
       - name: Run the executable example
         run: ./target/debug/powerup run examples/hello-powerup --input who=CI
+      - name: Run declarative tests
+        run: |
+          ./target/debug/powerup test examples/hello-powerup
+          ./target/debug/powerup test powerups/data/pdf-table
       - name: Round-trip a skill
         run: |
           set -euo pipefail

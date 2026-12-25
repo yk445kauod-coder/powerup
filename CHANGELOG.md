@@ -6,6 +6,29 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+### Added
+
+- `powerup test [path|name]` runs declarative `tests/*.yaml` scenarios with
+  inputs, expected exit code, and stdout/stderr assertions. Failing tests exit
+  with code 1 and include a short output excerpt; JSON output is supported.
+- `data/pdf-table`, a self-contained executable powerup that extracts positioned
+  text tables from PDF pages using only the Python standard library, with offline
+  CSV/JSON fixtures and passing declarative tests.
+- `run.cwd: powerup` runs a command from the powerup directory, so portable
+  powerups can reference their own scripts and fixtures.
+- `powerup new` scaffolds a passing `tests/hello.yaml` for executable powerups,
+  and `powerup test` is available through the MCP management tool.
+- The hello example and the PDF powerup now ship declarative tests that run in CI.
+- The library now contains 77 powerups across 19 categories.
+
+### Changed
+
+- README documents the declarative test format, `run.cwd`, and the `powerup test`
+  workflow.
+
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

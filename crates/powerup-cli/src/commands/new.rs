@@ -74,7 +74,7 @@ pub fn run(
         documentation(name, &description)?
     };
 
-    if let Err(error) = write_files(&root, &yaml, &doc) {
+    if let Err(error) = write_files(&root, &yaml, &doc, (!skill).then_some(name)) {
         let _ = fs::remove_dir_all(&root);
         return Err(error);
     }
@@ -85,10 +85,11 @@ pub fn run(
             "path": root.display().to_string(),
             "kind": if skill { "skill" } else { "executable" },
             "category": category,
-            "files": [
-                root.join("powerup.yaml").display().to_string(),
-                root.join("POWERUP.md").display().to_string(),
-            ],
+            "files": {
+                "manifest": root.join("powerup.yaml").display().to_string(),
+                "doc": root.join("POWERUP.md").display().to_string(),
+                "test": (!skill).then(|| root.join("tests/hello.yaml").display().to_string()),
+            },
         }))?;
         return Ok(0);
     }
@@ -116,17 +117,35 @@ pub fn run(
             printer.accent(format!("powerup export skill {name}"))
         );
     } else {
+        outln!("        {}", printer.accent(format!("powerup test {name}")));
         outln!("        {}", printer.accent(format!("powerup run {name}")));
     }
 
     Ok(0)
 }
 
-fn write_files(root: &Path, yaml: &str, doc: &str) -> Result<()> {
+fn write_files(root: &Path, yaml: &str, doc: &str, test_name: Option<&str>) -> Result<()> {
     fs::write(root.join("powerup.yaml"), yaml)
         .with_context(|| format!("could not write `{}`", root.join("powerup.yaml").display()))?;
     fs::write(root.join("POWERUP.md"), doc)
         .with_context(|| format!("could not write `{}`", root.join("POWERUP.md").display()))?;
+    if let Some(name) = test_name {
+        let tests = root.join("tests");
+        fs::create_dir(&tests)
+            .with_context(|| format!("could not create `{}`", tests.display()))?;
+        fs::write(
+            tests.join("hello.yaml"),
+            format!(
+                "name: generated greeting\nexpect:\n  exit_code: 0\n  stdout_contains:\n    - \"Hello from {name}!\"\n"
+            ),
+        )
+        .with_context(|| {
+            format!(
+                "could not write `{}`",
+                tests.join("hello.yaml").display()
+            )
+        })?;
+    }
     Ok(())
 }
 
@@ -156,6 +175,7 @@ use `{{{{input_name}}}}` inside `run.command`.
 
 ```sh
 powerup validate .
+powerup test .
 powerup run {name}
 ```
 

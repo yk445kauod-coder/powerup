@@ -12,5 +12,6 @@ pub mod run;
 pub mod search;
 pub mod show;
 pub mod sign;
+pub mod test;
 pub mod validate;
 pub mod verify;

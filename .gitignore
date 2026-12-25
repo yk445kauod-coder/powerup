@@ -4,3 +4,7 @@
 
 # Agent workspace memory
 .openhands/
+
+# Python helper caches
+__pycache__/
+*.pyc
