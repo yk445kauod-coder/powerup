@@ -157,7 +157,22 @@ async fn ping_and_tools_list_work() {
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["action"]));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["action"]["enum"],
-        json!(["list", "show", "plan", "run", "test", "validate", "verify"])
+        json!([
+            "list",
+            "show",
+            "plan",
+            "run",
+            "test",
+            "validate",
+            "verify",
+            "list-tools",
+            "show-tool",
+            "run-tool",
+            "create-tool",
+            "list-blueprints",
+            "show-blueprint",
+            "create-blueprint"
+        ])
     );
 }
 
@@ -791,4 +806,350 @@ async fn runs_flows_through_both_the_management_tool_and_the_powerup_tool() {
     let (payload, is_error) = tool_payload(&response);
     assert!(!is_error, "{payload}");
     assert_eq!(payload["passed"], 1);
+}
+
+#[tokio::test]
+async fn plans_and_runs_a_flow_with_explicit_needs() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("powerups").join("parallel-flow");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: parallel-flow\nversion: 0.1.0\ndescription: Parallel flow\nkind: flow\nflow:\n  steps:\n    - id: first\n      needs: []\n      command: 'echo first'\n    - id: second\n      needs: []\n      command: 'echo second'\n    - id: join\n      needs: [first, second]\n      command: 'echo joined'\n  output: '{{steps.join.stdout}}'\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        "# parallel-flow\n\nA parallel flow.\n",
+    )
+    .unwrap();
+    let server = sandbox.server();
+
+    let response = respond(
+        &server,
+        &call_message(90, json!({ "action": "plan", "name": "parallel-flow" })),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert_eq!(payload["steps"][2]["needs"], json!(["first", "second"]));
+
+    let response = respond(
+        &server,
+        &call_message(91, json!({ "action": "run", "name": "parallel-flow" })),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert!(payload["output"].as_str().unwrap().contains("joined"));
+}
+
+fn write_skill_tool(sandbox: &Sandbox, skill: &str, name: &str, command: &str) -> PathBuf {
+    let root = sandbox
+        .project()
+        .join("powerups")
+        .join(skill)
+        .join("tools")
+        .join(name);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        format!(
+            "name: {name}\nversion: 0.1.0\ndescription: Test tool\ninputs:\n  - name: query\n    type: string\n    required: true\nrun:\n  command: '{}'\n",
+            command.replace('\'', "''")
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), format!("# {name}\n\nTest tool.\n")).unwrap();
+    root
+}
+
+#[tokio::test]
+async fn exposes_and_runs_skill_tools_with_namespaced_mcp_names() {
+    let sandbox = Sandbox::new();
+    write_skill(
+        &sandbox,
+        "toolbox",
+        "# toolbox\n\nUse the internal tools.\n",
+    );
+    write_skill_tool(&sandbox, "toolbox", "lookup", "echo looked up {{query}}");
+    let server = sandbox.server();
+
+    let listing = respond(&server, &message(120, "tools/list", json!({}))).await;
+    let tools = listing["result"]["tools"].as_array().unwrap();
+    let tool = tools
+        .iter()
+        .find(|tool| tool["name"] == "toolbox__lookup")
+        .expect("namespaced skill tool");
+    assert_eq!(tool["inputSchema"]["properties"]["query"]["type"], "string");
+    assert_eq!(tool["inputSchema"]["required"], json!(["query"]));
+
+    let response = respond(
+        &server,
+        &message(
+            121,
+            "tools/call",
+            json!({ "name": "toolbox__lookup", "arguments": { "query": "rust" } }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&response);
+    assert!(!is_error);
+    assert_eq!(payload["skill"], "toolbox");
+    assert_eq!(payload["tool"], "lookup");
+    assert_eq!(payload["stdout"], "looked up rust\n");
+
+    let prompt = respond(
+        &server,
+        &message(
+            122,
+            "prompts/get",
+            json!({ "name": "toolbox", "arguments": { "task": "Look up rust" } }),
+        ),
+    )
+    .await;
+    let text = prompt["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap();
+    assert!(text.contains("## Internal tools"));
+    assert!(text.contains("`toolbox__lookup`"));
+
+    let listed = respond(
+        &server,
+        &call_message(123, json!({ "action": "list-tools", "skill": "toolbox" })),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&listed);
+    assert!(!is_error);
+    assert_eq!(payload["count"], 1);
+    assert_eq!(payload["tools"][0]["call"], "toolbox__lookup");
+}
+
+#[tokio::test]
+async fn creates_and_immediately_runs_a_new_skill_tool() {
+    let sandbox = Sandbox::new();
+    write_skill(&sandbox, "toolbox", "# toolbox\n\nAn extensible skill.\n");
+    let server = sandbox.server();
+
+    let created = respond(
+        &server,
+        &call_message(
+            130,
+            json!({
+                "action": "create-tool",
+                "skill": "toolbox",
+                "tool": "echo",
+                "description": "Echo a value",
+                "command": "echo {{value}}",
+                "toolInputs": [{
+                    "name": "value",
+                    "type": "string",
+                    "required": true,
+                    "description": "The value to echo"
+                }]
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&created);
+    assert!(!is_error);
+    assert_eq!(payload["call"], "toolbox__echo");
+
+    let shown = respond(
+        &server,
+        &call_message(
+            1301,
+            json!({
+                "action": "show-tool",
+                "skill": "toolbox",
+                "tool": "echo"
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&shown);
+    assert!(!is_error);
+    assert_eq!(payload["call"], "toolbox__echo");
+    assert!(payload["doc"].as_str().unwrap().contains("# echo"));
+
+    let run = respond(
+        &server,
+        &call_message(
+            131,
+            json!({
+                "action": "run-tool",
+                "skill": "toolbox",
+                "tool": "echo",
+                "inputs": { "value": "made-now" }
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&run);
+    assert!(!is_error);
+    assert_eq!(payload["stdout"], "made-now\n");
+
+    let listing = respond(&server, &message(132, "tools/list", json!({}))).await;
+    let tools = listing["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "toolbox__echo"));
+}
+
+fn init_capability_repo(project: &Path) {
+    std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(project)
+        .status()
+        .unwrap();
+    fs::write(project.join("README.md"), "demo\n").unwrap();
+    std::process::Command::new("git")
+        .args(["add", "."])
+        .current_dir(project)
+        .status()
+        .unwrap();
+    std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "-qm",
+            "init",
+        ])
+        .current_dir(project)
+        .status()
+        .unwrap();
+}
+
+fn write_capability(sandbox: &Sandbox) -> PathBuf {
+    let dir = sandbox.project().join("capabilities/demo");
+    fs::create_dir_all(dir.join("tools/record")).unwrap();
+    fs::write(
+        dir.join("capability.yaml"),
+        r#"
+schema: 1
+id: demo
+version: 0.1.0
+domain: engineering-foundations
+title: Demo Capability
+description: MCP test capability.
+inputs:
+  - name: task
+    type: string
+    required: true
+workflow:
+  steps:
+    - id: record
+      tool: record
+      inputs:
+        note: "{{task}}"
+    - id: implement
+      mode: agent
+      handoff: implementation
+      needs: [record]
+permissions:
+  filesystem: workspace
+  network: false
+  commands: [echo]
+quality:
+  rubric: rubric.md
+  min_score: 80
+  required_evidence: [record, implement]
+evals:
+  - id: awaiting-agent
+    workspace: evals/awaiting-agent
+    expect: awaiting-agent
+"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("CAPABILITY.md"),
+        "# demo\n\nMCP test capability.\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("tools/record/powerup.yaml"),
+        r#"
+name: record
+version: 0.1.0
+description: Record.
+inputs:
+  - name: note
+    type: string
+    required: true
+run:
+  command: "echo recorded {{note}}"
+"#,
+    )
+    .unwrap();
+    fs::write(dir.join("tools/record/POWERUP.md"), "# record\n").unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn lists_shows_and_runs_capabilities() {
+    let sandbox = Sandbox::new();
+    init_capability_repo(sandbox.project());
+    write_capability(&sandbox);
+    let server = sandbox.server();
+
+    let listed = respond(
+        &server,
+        &call_message(201, json!({"action": "list-capabilities"})),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&listed);
+    assert!(!is_error);
+    assert_eq!(payload["count"], 1);
+    assert_eq!(payload["capabilities"][0]["id"], "demo");
+
+    let shown = respond(
+        &server,
+        &call_message(
+            202,
+            json!({"action": "show-capability", "capability": "demo"}),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&shown);
+    assert!(!is_error);
+    assert_eq!(payload["manifest"]["id"], "demo");
+    assert!(payload["doc"].as_str().unwrap().contains("# demo"));
+
+    let run = respond(
+        &server,
+        &call_message(
+            203,
+            json!({
+                "action": "run-capability",
+                "name": "demo",
+                "inputs": {"task": "mcp"}
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&run);
+    assert!(!is_error);
+    assert_eq!(payload["status"], "awaiting-agent");
+    let run_dir = payload["runDir"].as_str().unwrap();
+    let artifacts = sandbox.project().join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    fs::write(artifacts.join("impl.txt"), "done\n").unwrap();
+
+    let resumed = respond(
+        &server,
+        &call_message(
+            204,
+            json!({
+                "action": "resume-capability",
+                "run": run_dir,
+                "artifacts": artifacts
+            }),
+        ),
+    )
+    .await;
+    let (payload, is_error) = tool_payload(&resumed);
+    assert!(!is_error);
+    assert_eq!(payload["status"], "passed");
+    assert!(Path::new(payload["evidencePath"].as_str().unwrap()).is_file());
 }
