@@ -4,6 +4,8 @@
 //! The crate is deliberately free of terminal concerns so the CLI, the MCP
 //! server and Rust programs can share exactly the same behaviour.
 
+pub mod blueprint;
+pub mod capability;
 pub mod catalog;
 pub mod condition;
 pub mod doc;
@@ -23,9 +25,20 @@ pub mod skill;
 pub mod store;
 pub mod template;
 pub mod testing;
+pub mod tools;
 pub mod validate;
 pub mod wasm;
 
+pub use blueprint::{
+    Blueprint, BlueprintFile, BlueprintInput, BlueprintLevel, BlueprintReport, BlueprintShape,
+    BuildOptions, blueprint_ids, blueprints, build_blueprint, find_blueprint,
+};
+pub use capability::{
+    CAPABILITY_DOC_FILE, CAPABILITY_MANIFEST_FILE, CAPABILITY_SCHEMA, CapabilityDomain,
+    CapabilityEval, CapabilityManifest, CapabilityPermissions, CapabilityStep, EvalExpectation,
+    FilesystemScope, Maturity, OutputKind, OutputSpec, PlaybookSpec, QualityGate, StepMode,
+    WorkflowSpec,
+};
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
 pub use error::{Error, Result};
@@ -53,6 +66,10 @@ pub use template::{TemplateError, render, split_command};
 pub use testing::{
     TestCase, TestExpectation, TestResult, TestSpec, load_tests, run_test, run_test_with_store,
     run_tests, run_tests_with_store,
+};
+pub use tools::{
+    NewTool, SkillTool, TOOLS_DIR, ToolDiscovery, ToolProblem, create_tool, discover_tools,
+    resolve_tool, tools_dir,
 };
 pub use validate::{
     LoadedPowerup, Severity, ValidationIssue, ValidationReport, manifest_issues,
