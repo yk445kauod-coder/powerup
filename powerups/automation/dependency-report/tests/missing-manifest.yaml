@@ -1,0 +1,6 @@
+name: explains when there is no supported project manifest
+inputs: {}
+expect:
+  exit_code: 2
+  stdout_contains:
+    - "No Cargo.toml or package.json found"

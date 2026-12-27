@@ -1,0 +1,15 @@
+name: joins pages without repeating the header
+inputs:
+  pdf: fixtures/two-page-invoice.pdf
+  format: csv
+  page: "0"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Product,Qty"
+    - "Item1,1"
+    - "Item2,2"
+  stdout_not_contains:
+    - "INVOICE"
+    - "Page 1"
+    - "Page 2"

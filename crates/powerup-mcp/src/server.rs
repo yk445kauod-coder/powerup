@@ -651,6 +651,7 @@ fn input_kind_schema(kind: InputKind) -> &'static str {
         InputKind::Integer => "integer",
         InputKind::Number => "number",
         InputKind::Boolean => "boolean",
+        InputKind::Path => "string",
     }
 }
 
@@ -663,7 +664,7 @@ fn default_json(kind: InputKind, text: &str) -> Value {
             .parse::<f64>()
             .map_or_else(|_| json!(text), |value| json!(value)),
         InputKind::Boolean => json!(text == "true"),
-        InputKind::String => json!(text),
+        InputKind::String | InputKind::Path => json!(text),
     }
 }
 

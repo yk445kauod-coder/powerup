@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.12.0-F46623?style=flat-square" alt="Version 0.12.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.13.0-F46623?style=flat-square" alt="Version 0.13.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -35,7 +35,7 @@
 > Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.12.0:** `powerup graph` resolves flow composition, reports cycles and missing children, and exits non-zero in CI with `--check`. The demo is now a real 19-second CLI capture with sound. [See the graph command →](#cli-reference)
+> **New in 0.13.0:** `pdf-table` now reads compressed PDFs and object streams without external packages, `powerup test --all` is a catalog quality gate, and `path` inputs resolve from the caller's directory. [See the PDF powerup →](powerups/data/pdf-table)
 
 ## Contents
 
@@ -93,7 +93,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.12.0 · 294 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.13.0 · 296 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -447,13 +447,16 @@ Unknown fields are rejected. A typo is an error, not a silent surprise.
 | Field | Required | Rules |
 | --- | :---: | --- |
 | `name` | ✅ | Letter or `_`, then letters, digits, `_` or `-` |
-| `type` | — | `string` (default), `integer`, `number` or `boolean` |
+| `type` | — | `string` (default), `integer`, `number`, `boolean` or `path` |
 | `required` | — | Defaults to `false`; required inputs cannot declare a default |
 | `default` | — | Must match `type` and be in `choices` when choices exist |
 | `choices` | — | Allowed values; useful for constrained inputs |
 | `description` | — | Shown by `powerup show` and MCP |
 
-Optional inputs without a default are passed as an empty string.
+Optional inputs without a default are passed as an empty string. A `path` input
+is resolved against the caller's working directory before the command starts, so
+`powerup run pdf-table --input pdf=report.pdf` works from any directory, not just
+the powerup's own directory.
 
 ### Commands and templates
 
@@ -646,12 +649,19 @@ expect:
 - `name` is optional; the file stem is used otherwise.
 - `inputs` is a string map passed through normal input validation.
 - `expect.exit_code` defaults to `0`.
-- `stdout_contains` and `stderr_contains` are substring assertions.
+- `stdout_contains` and `stderr_contains` are required substrings.
+- `stdout_not_contains` and `stderr_not_contains` reject output that should not appear,
+  such as page headers or leaked secrets.
 
 ```sh
 powerup test ./my-powerup
-powerup --json test ./my-powerup
+powerup test --all
+powerup --json test --all
 ```
+
+`powerup test --all` is the catalog quality gate: it runs every executable and
+flow suite, skips instruction-only skills, and fails when an executable has no
+`tests/` directory.
 
 The command exits `1` if any test fails and prints the failing assertion plus a short
 output excerpt. A missing `tests/` directory is an error, not a silent pass.
@@ -673,6 +683,7 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 | `powerup show <name>` | Show metadata, inputs, command or flow steps, and `POWERUP.md` |
 | `powerup validate [path]` | Validate a powerup directory or `powerup.yaml` |
 | `powerup test [path\|name]` | Run declarative `tests/*.yaml` scenarios |
+| `powerup test --all [catalog]` | Run every executable suite and fail when an executable has no tests |
 
 ### Execute
 
@@ -1047,7 +1058,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-The current suite passes **294 tests**. CI also validates the 77-entry
+The current suite passes **296 tests**. CI also validates the 77-entry
 catalog and runs the checked-in examples.
 
 ### Project layout

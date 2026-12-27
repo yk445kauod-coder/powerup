@@ -9,6 +9,7 @@ const AFTER_HELP: &str = "Examples:
   powerup new hello-flow --flow
   powerup validate hello-powerup
   powerup test hello-powerup
+  powerup test --all
   powerup plan hello-powerup --input who=Rust
   powerup graph
   powerup graph --dot
@@ -112,6 +113,10 @@ pub enum Command {
     Test {
         /// Powerup directory, name, or powerup.yaml (defaults to .)
         target: Option<String>,
+
+        /// Test every executable powerup in a catalog (default root: ./powerups)
+        #[arg(long)]
+        all: bool,
     },
 
     /// Validate powerup.yaml and POWERUP.md

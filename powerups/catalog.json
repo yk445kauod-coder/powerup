@@ -394,7 +394,7 @@
     },
     {
       "category": "data",
-      "description": "Extract a positioned text table from a PDF page without external PDF packages.",
+      "description": "Extract a positioned text table from compressed or object-stream PDF pages without external PDF packages.",
       "docPath": "powerups/data/pdf-table/POWERUP.md",
       "kind": "executable",
       "name": "pdf-table",
@@ -405,7 +405,7 @@
         "extraction",
         "data"
       ],
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "category": "data",
@@ -549,7 +549,7 @@
     },
     {
       "category": "engineering",
-      "description": "Review a change like a careful senior engineer, with evidence and a clear merge verdict.",
+      "description": "Review a diff, a single file, or pasted text with evidence and a clear merge verdict.",
       "docPath": "powerups/engineering/code-review/POWERUP.md",
       "kind": "skill",
       "name": "code-review",
@@ -557,9 +557,10 @@
       "tags": [
         "coding",
         "review",
-        "git"
+        "git",
+        "files"
       ],
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "category": "engineering",

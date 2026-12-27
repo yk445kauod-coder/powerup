@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -15,6 +15,15 @@ pub type InputValues = BTreeMap<String, String>;
 
 /// Applies defaults, checks types and rejects unknown inputs.
 pub fn resolve_inputs(manifest: &Manifest, provided: &InputValues) -> Result<InputValues> {
+    resolve_inputs_at(manifest, provided, None)
+}
+
+/// Applies defaults and checks types, resolving relative path inputs against `base`.
+pub fn resolve_inputs_at(
+    manifest: &Manifest,
+    provided: &InputValues,
+    base: Option<&std::path::Path>,
+) -> Result<InputValues> {
     for name in provided.keys() {
         if manifest.input(name).is_none() {
             let accepted = if manifest.inputs.is_empty() {
@@ -34,7 +43,7 @@ pub fn resolve_inputs(manifest: &Manifest, provided: &InputValues) -> Result<Inp
     for input in &manifest.inputs {
         let value = if let Some(raw) = provided.get(&input.name) {
             input
-                .normalize_raw(raw)
+                .normalize_raw_at(raw, base)
                 .map_err(|message| Error::InvalidInput {
                     name: input.name.clone(),
                     message,
@@ -91,6 +100,16 @@ impl RunOptions {
     }
 }
 
+pub(crate) fn absolute_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    }
+}
+
 /// What happened after a powerup command finished.
 #[derive(Debug, Clone)]
 pub struct RunOutcome {
@@ -128,7 +147,12 @@ impl RunOutcome {
 
 /// Renders and executes a powerup's declared `run` command.
 pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result<RunOutcome> {
-    let values = resolve_inputs(powerup.manifest(), &options.inputs)?;
+    let base = options
+        .cwd
+        .as_deref()
+        .map(absolute_path)
+        .or_else(|| std::env::current_dir().ok());
+    let values = resolve_inputs_at(powerup.manifest(), &options.inputs, base.as_deref())?;
     let run = powerup
         .manifest()
         .run

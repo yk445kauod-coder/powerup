@@ -1,0 +1,13 @@
+name: removes a page heading made of multiple fragments
+inputs:
+  pdf: fixtures/header-fragments.pdf
+  format: csv
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Product,Qty,Price"
+    - "Widget,2,10.00"
+  stdout_not_contains:
+    - "INVOICE"
+    - "#A-42"

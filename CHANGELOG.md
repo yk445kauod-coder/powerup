@@ -6,6 +6,43 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
+### Added
+
+- `powerup test --all [catalog]` runs every executable and flow suite in a
+  catalog, reports suites with no `tests/` directory, and exits non-zero when the
+  catalog is not test-covered. It is the catalog quality gate used in CI.
+- `path` inputs resolve relative values against the caller's working directory,
+  so `powerup run pdf-table --input pdf=report.pdf` works from any directory,
+  including after `powerup install`.
+- Declarative tests for `dependency-report`, `file-inventory`, `git-changelog`
+  and `repo-todos`, bringing every executable catalog entry under test.
+- `stdout_not_contains` and `stderr_not_contains` assertions are documented and
+  tested in the Rust runner.
+
+### Changed
+
+- `pdf-table` is now a real extractor for compressed PDFs: it follows the page
+  tree, expands object streams, decodes Flate/ASCII85/ASCIIHex/RunLength data,
+  applies `/ToUnicode` CMaps, removes page titles, footers, repeated headers and
+  summary rows, and keeps only the densest table band. It remains dependency-free
+  and ships fixtures for compressed and object-stream PDFs.
+- `code-review` reviews three scopes explicitly: a diff or pull request, one
+  whole file, or pasted text. It no longer assumes a git diff exists and reports
+  a scope in its verdict.
+- Missing-powerup errors and `powerup search` results now include an actionable
+  install hint.
+
+### Fixed
+
+- `powerup run` now resolves relative `path` inputs from the directory the user
+  invoked it in, instead of the powerup's own directory.
+- PDF page selection follows the page tree rather than counting every stream, so
+  metadata and object streams are not mistaken for pages.
+- PDF malformed or unsupported input returns a clear exit code 2 message instead
+  of a traceback.
+
 ## [0.12.0] - 2026-12-25
 
 ### Added

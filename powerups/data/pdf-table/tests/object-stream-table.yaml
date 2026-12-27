@@ -1,0 +1,14 @@
+name: extracts a PDF whose page tree uses object streams
+inputs:
+  pdf: fixtures/object-stream-invoice.pdf
+  format: json
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - '"header": ["Product", "Qty", "Price"]'
+    - '"Product": "Widget"'
+    - '"Product": "Gadget"'
+  stdout_not_contains:
+    - "INVOICE"
+    - "Total"

@@ -10,7 +10,9 @@ use std::time::Duration;
 use crate::condition;
 use crate::error::{Error, Result};
 use crate::model::{FlowStep, RunSpec};
-use crate::runner::{InputValues, RunOptions, resolve_inputs, run_powerup, run_spec};
+use crate::runner::{
+    InputValues, RunOptions, absolute_path, resolve_inputs_at, run_powerup, run_spec,
+};
 use crate::store::Store;
 use crate::template::render_value;
 use crate::validate::LoadedPowerup;
@@ -101,7 +103,12 @@ async fn run_flow_inner(
         )));
     }
 
-    let mut values = resolve_inputs(powerup.manifest(), &options.inputs)?;
+    let base = options
+        .cwd
+        .as_deref()
+        .map(absolute_path)
+        .or_else(|| std::env::current_dir().ok());
+    let mut values = resolve_inputs_at(powerup.manifest(), &options.inputs, base.as_deref())?;
     let mut outcomes = Vec::with_capacity(flow.steps.len());
     let mut last_output = String::new();
     let mut failed = false;

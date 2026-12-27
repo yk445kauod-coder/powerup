@@ -1,0 +1,7 @@
+name: finds markers in the repository
+inputs:
+  limit: "5"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "TODO"

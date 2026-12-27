@@ -59,7 +59,7 @@ GREEN = (104, 207, 151)
 RED = (235, 103, 98)
 LAVENDER = (185, 167, 255)
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 
 
 @dataclass

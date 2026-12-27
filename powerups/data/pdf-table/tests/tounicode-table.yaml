@@ -1,0 +1,11 @@
+name: applies a ToUnicode CMap for a composite font
+inputs:
+  pdf: fixtures/tounicode-table.pdf
+  format: csv
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role"
+    - "Ada,Engineer"
+    - "Grace,Admiral"

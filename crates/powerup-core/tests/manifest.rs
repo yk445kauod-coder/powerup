@@ -151,6 +151,19 @@ fn normalizes_scalar_input_types() {
             .unwrap_err()
             .contains("boolean")
     );
+
+    let path = InputSpec {
+        name: "pdf".to_owned(),
+        kind: InputKind::Path,
+        required: false,
+        default: None,
+        description: String::new(),
+        choices: Vec::new(),
+    };
+    let resolved = path.normalize_raw("fixtures/report.pdf").unwrap();
+    assert!(Path::new(&resolved).is_absolute());
+    assert!(resolved.ends_with("fixtures/report.pdf"));
+    assert!(path.normalize_raw("").unwrap_err().contains("empty"));
 }
 
 #[test]
@@ -214,6 +227,12 @@ fn value_to_string_handles_every_scalar_kind() {
         "true"
     );
 
+    let path = serde_yaml::Value::String("fixtures/report.pdf".to_owned());
+    assert_eq!(
+        value_to_string(InputKind::Path, &path).unwrap(),
+        "fixtures/report.pdf"
+    );
+
     let error = value_to_string(InputKind::String, &boolean).unwrap_err();
     assert!(error.contains("expected a string"), "{error}");
 }
@@ -232,6 +251,7 @@ fn input_kind_display_is_stable() {
     assert_eq!(InputKind::Integer.to_string(), "integer");
     assert_eq!(InputKind::Number.to_string(), "number");
     assert_eq!(InputKind::Boolean.to_string(), "boolean");
+    assert_eq!(InputKind::Path.to_string(), "path");
 }
 
 #[test]

@@ -74,9 +74,9 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let path = path.unwrap_or_else(|| Path::new(".").to_path_buf());
             commands::validate::run(&path, printer, json)
         }
-        Command::Test { target } => {
+        Command::Test { target, all } => {
             let store = open_store()?;
-            commands::test::run(&store, target.as_deref().unwrap_or("."), printer, json).await
+            commands::test::run(&store, target.as_deref(), all, printer, json).await
         }
         Command::Run {
             name,

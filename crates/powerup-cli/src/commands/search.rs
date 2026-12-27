@@ -82,6 +82,12 @@ pub async fn run(
         if !entry.tags.is_empty() {
             outln!("    {} {}", printer.bold("tags:"), entry.tags.join(", "));
         }
+        outln!(
+            "    {} powerup install {} --registry {}",
+            printer.bold("install:"),
+            entry.name,
+            url
+        );
     }
     Ok(0)
 }
@@ -190,6 +196,13 @@ fn local(
             printer.bold("source:"),
             listed.scope.label()
         );
+        if listed.scope == powerup_core::Scope::Local {
+            outln!(
+                "    {} run it from this catalog root, or install it with `powerup install {}`",
+                printer.bold("hint:"),
+                listed.path().display()
+            );
+        }
     }
     for problem in &discovery.problems {
         errln!(

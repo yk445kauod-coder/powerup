@@ -53,7 +53,7 @@
 | --- | --- | --- | --- |
 | [`analytics-plan`](data/analytics-plan/POWERUP.md) | 0.1.0 | skill | Turn a product question into a measurable analysis plan with definitions, segments, and decision rules. |
 | [`data-quality`](data/data-quality/POWERUP.md) | 0.1.0 | skill | Define and test the freshness, completeness, uniqueness, and validity rules that make a dataset trustworthy. |
-| [`pdf-table`](data/pdf-table/POWERUP.md) | 0.1.0 | executable | Extract a positioned text table from a PDF page without external PDF packages. |
+| [`pdf-table`](data/pdf-table/POWERUP.md) | 0.2.0 | executable | Extract a positioned text table from compressed or object-stream PDF pages without external PDF packages. |
 | [`sql-review`](data/sql-review/POWERUP.md) | 0.1.0 | skill | Review SQL for correctness, performance, transaction safety, and data exposure before it reaches production. |
 | [`visualization-review`](data/visualization-review/POWERUP.md) | 0.1.0 | skill | Review a chart or dashboard for truthful encoding, readable hierarchy, and the decision it supports. |
 
@@ -79,7 +79,7 @@
 
 | Powerup | Version | Kind | Description |
 | --- | --- | --- | --- |
-| [`code-review`](engineering/code-review/POWERUP.md) | 0.1.0 | skill | Review a change like a careful senior engineer, with evidence and a clear merge verdict. |
+| [`code-review`](engineering/code-review/POWERUP.md) | 0.2.0 | skill | Review a diff, a single file, or pasted text with evidence and a clear merge verdict. |
 | [`debugging`](engineering/debugging/POWERUP.md) | 0.1.0 | skill | Find the root cause of a bug before proposing a fix, using a reproducible failure and a short hypothesis loop. |
 | [`refactoring`](engineering/refactoring/POWERUP.md) | 0.1.0 | skill | Improve structure without changing behavior, with a safety net and reviewable steps. |
 | [`testing-strategy`](engineering/testing-strategy/POWERUP.md) | 0.1.0 | skill | Design a test pyramid that catches real failures without turning the suite into a maintenance burden. |

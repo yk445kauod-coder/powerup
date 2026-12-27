@@ -57,3 +57,29 @@ async fn missing_tests_directory_is_an_error() {
     let error = run_tests(&powerup).await.unwrap_err();
     assert!(error.to_string().contains("no test files found"));
 }
+
+#[tokio::test]
+async fn negative_assertions_reject_unwanted_output() {
+    let root = TempDir::new().unwrap();
+    let dir = write_powerup(
+        &root,
+        &[
+            (
+                "pass.yaml",
+                "name: pass\nexpect:\n  stdout_not_contains:\n    - Nope\n",
+            ),
+            (
+                "fail.yaml",
+                "name: fail\nexpect:\n  stdout_not_contains:\n    - Hello\n",
+            ),
+        ],
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let results = run_tests(&powerup).await.unwrap();
+
+    let pass = results.iter().find(|result| result.name == "pass").unwrap();
+    let fail = results.iter().find(|result| result.name == "fail").unwrap();
+    assert!(pass.passed);
+    assert!(!fail.passed);
+    assert_eq!(fail.failures, vec!["stdout unexpectedly contained `Hello`"]);
+}

@@ -127,7 +127,9 @@ pub enum Error {
     #[error("invalid powerup name `{name}`: {reason}")]
     InvalidName { name: String, reason: &'static str },
 
-    #[error("powerup `{name}` was not found; searched: {searched}")]
+    #[error(
+        "powerup `{name}` was not found; searched: {searched}\nhelp: install it first with `powerup install <path>` (or `powerup install {name} --registry <url>`), or run the command from the catalog root that contains `./powerups`"
+    )]
     PowerupNotFound { name: String, searched: String },
 
     #[error("powerup `{name}` is already installed at `{path}`; use `--force` to replace it")]

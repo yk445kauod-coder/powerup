@@ -40,9 +40,15 @@ pub struct TestExpectation {
     /// Substrings that must appear in stdout.
     #[serde(default)]
     pub stdout_contains: Vec<String>,
+    /// Substrings that must not appear in stdout.
+    #[serde(default)]
+    pub stdout_not_contains: Vec<String>,
     /// Substrings that must appear in stderr.
     #[serde(default)]
     pub stderr_contains: Vec<String>,
+    /// Substrings that must not appear in stderr.
+    #[serde(default)]
+    pub stderr_not_contains: Vec<String>,
 }
 
 impl TestSpec {
@@ -180,9 +186,19 @@ pub async fn run_test_with_store(
             failures.push(format!("stdout did not contain `{expected}`"));
         }
     }
+    for unexpected in &case.spec.expect.stdout_not_contains {
+        if stdout.contains(unexpected) {
+            failures.push(format!("stdout unexpectedly contained `{unexpected}`"));
+        }
+    }
     for expected in &case.spec.expect.stderr_contains {
         if !stderr.contains(expected) {
             failures.push(format!("stderr did not contain `{expected}`"));
+        }
+    }
+    for unexpected in &case.spec.expect.stderr_not_contains {
+        if stderr.contains(unexpected) {
+            failures.push(format!("stderr unexpectedly contained `{unexpected}`"));
         }
     }
 

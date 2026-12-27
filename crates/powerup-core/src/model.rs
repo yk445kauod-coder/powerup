@@ -147,6 +147,15 @@ pub struct InputSpec {
 impl InputSpec {
     /// Validates a raw string from the CLI and returns its canonical form.
     pub fn normalize_raw(&self, raw: &str) -> std::result::Result<String, String> {
+        self.normalize_raw_at(raw, None)
+    }
+
+    /// Validates a raw value, resolving a relative path against `base`.
+    pub fn normalize_raw_at(
+        &self,
+        raw: &str,
+        base: Option<&std::path::Path>,
+    ) -> std::result::Result<String, String> {
         let normalized = match self.kind {
             InputKind::String => raw.to_owned(),
             InputKind::Integer => raw
@@ -169,6 +178,23 @@ impl InputSpec {
                 "false" => "false".to_owned(),
                 _ => return Err(format!("`{raw}` is not a boolean (use true or false)")),
             },
+            InputKind::Path => {
+                let path = std::path::Path::new(raw);
+                if path.as_os_str().is_empty() {
+                    return Err("path is empty".to_owned());
+                }
+                if path.is_absolute() {
+                    raw.to_owned()
+                } else {
+                    let base = match base {
+                        Some(base) => base.to_path_buf(),
+                        None => std::env::current_dir().map_err(|error| {
+                            format!("cannot resolve the current directory: {error}")
+                        })?,
+                    };
+                    base.join(path).display().to_string()
+                }
+            }
         };
 
         if !self.choices.is_empty() {
@@ -210,10 +236,17 @@ pub enum InputKind {
     Integer,
     Number,
     Boolean,
+    Path,
 }
 
 impl InputKind {
-    pub const ALL: [Self; 4] = [Self::String, Self::Integer, Self::Number, Self::Boolean];
+    pub const ALL: [Self; 5] = [
+        Self::String,
+        Self::Integer,
+        Self::Number,
+        Self::Boolean,
+        Self::Path,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -221,6 +254,7 @@ impl InputKind {
             Self::Integer => "integer",
             Self::Number => "number",
             Self::Boolean => "boolean",
+            Self::Path => "path",
         }
     }
 }
@@ -394,6 +428,13 @@ pub fn value_to_string(kind: InputKind, value: &Value) -> std::result::Result<St
             Value::Bool(value) => Ok(value.to_string()),
             other => Err(format!(
                 "expected a boolean default, found `{}`",
+                scalar_label(other)
+            )),
+        },
+        InputKind::Path => match value {
+            Value::String(text) if !text.is_empty() => Ok(text.clone()),
+            other => Err(format!(
+                "expected a path string, found `{}`",
                 scalar_label(other)
             )),
         },

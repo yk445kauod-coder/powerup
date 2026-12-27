@@ -1,0 +1,15 @@
+name: extracts a compressed invoice without page chrome
+inputs:
+  pdf: fixtures/compressed-invoice.pdf
+  format: csv
+  page: "0"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Product,Qty,Price"
+    - "Widget,2,10.00"
+    - "Adapter,1,15.00"
+  stdout_not_contains:
+    - "INVOICE"
+    - "Total"
+    - "Thank you"

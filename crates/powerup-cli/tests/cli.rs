@@ -1471,6 +1471,45 @@ fn test_command_runs_declarative_tests_and_reports_failures() {
 }
 
 #[test]
+fn test_all_reports_missing_suites_and_passes_with_them() {
+    let sandbox = Sandbox::new();
+    let tested = write_local(&sandbox, "tested-powerup", "echo Hello", NO_INPUTS);
+    fs::create_dir(tested.join("tests")).unwrap();
+    fs::write(
+        tested.join("tests/passing.yaml"),
+        "name: says hello\ninputs: {}\nexpect:\n  stdout_contains:\n    - Hello\n",
+    )
+    .unwrap();
+    write_local(&sandbox, "untested-powerup", "echo Hello", NO_INPUTS);
+
+    sandbox
+        .cmd()
+        .args(["test", "--all"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("tested-powerup"))
+        .stdout(predicate::str::contains(
+            "untested-powerup has no tests/ directory",
+        ));
+
+    fs::create_dir(sandbox.project().join("powerups/untested-powerup/tests")).unwrap();
+    fs::write(
+        sandbox
+            .project()
+            .join("powerups/untested-powerup/tests/passing.yaml"),
+        "name: says hello\ninputs: {}\nexpect:\n  stdout_contains:\n    - Hello\n",
+    )
+    .unwrap();
+
+    sandbox
+        .cmd()
+        .args(["test", "--all"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2 passed, 0 failed, 0 missing"));
+}
+
+#[test]
 fn test_command_requires_a_tests_directory() {
     let sandbox = Sandbox::new();
     let root = write_local(&sandbox, "untested-powerup", "echo Hello", NO_INPUTS);
