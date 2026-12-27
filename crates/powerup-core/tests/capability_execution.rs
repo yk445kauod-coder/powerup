@@ -250,3 +250,48 @@ async fn rejects_missing_and_unknown_inputs_before_running() {
     .to_string();
     assert!(unknown.contains("unknown input `extra`"));
 }
+
+#[tokio::test]
+async fn retry_reruns_a_failed_tool_after_a_fix() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "sh -c 'exit 7'", false);
+    let outcome = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([("task".to_owned(), "test".to_owned())]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.state.status, RunStatus::Failed);
+    fs::write(
+        temp.path().join("capability/tools/record/powerup.yaml"),
+        r#"
+name: record
+version: 0.1.0
+description: Record.
+inputs:
+  - name: note
+    type: string
+    required: true
+run:
+  command: "echo recovered {{note}}"
+"#,
+    )
+    .unwrap();
+    let resumed = resume_capability(
+        &outcome.paths.run_dir,
+        ResumeInput {
+            artifacts: None,
+            answers: None,
+            retry: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(resumed.state.status, RunStatus::Passed);
+    assert!(resumed.state.steps[0].stdout.contains("recovered test"));
+}

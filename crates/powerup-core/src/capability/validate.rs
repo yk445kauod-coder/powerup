@@ -164,18 +164,15 @@ pub fn capability_manifest_issues(
                 );
                 continue;
             }
-            if let Ok(text) = fs::read_to_string(&tool_manifest) {
-                if let Ok(tool_manifest_data) = Manifest::from_yaml_str(&text) {
-                    if tool_manifest_data.is_skill() {
-                        issues.push(
-                            ValidationIssue::error(format!(
-                                "capability tool `{tool}` must not be a skill"
-                            ))
-                            .at(tool_manifest.clone()),
-                        );
-                        continue;
-                    }
-                }
+            if let Ok(text) = fs::read_to_string(&tool_manifest)
+                && let Ok(tool_manifest_data) = Manifest::from_yaml_str(&text)
+                && tool_manifest_data.is_skill()
+            {
+                issues.push(
+                    ValidationIssue::error(format!("capability tool `{tool}` must not be a skill"))
+                        .at(tool_manifest.clone()),
+                );
+                continue;
             }
             match LoadedPowerup::load(&tool_root) {
                 Ok(loaded) => {

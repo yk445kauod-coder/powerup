@@ -78,11 +78,10 @@ pub fn build_evidence(
         .iter()
         .filter(|check| check.status == EvidenceStatus::Passed)
         .count();
-    let score = if total == 0 {
-        100
-    } else {
-        u8::try_from((passed * 100) / total).unwrap_or(100)
-    };
+    let score = (passed * 100)
+        .checked_div(total)
+        .and_then(|value| u8::try_from(value).ok())
+        .unwrap_or(100);
 
     let patch = if paths.patch_path.is_file() {
         paths.patch_path.clone()

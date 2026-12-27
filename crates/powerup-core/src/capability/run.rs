@@ -324,43 +324,65 @@ pub async fn run_capability(
 pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<CapabilityOutcome> {
     let (paths, mut state) = load_state(run_dir)?;
     let capability = LoadedCapability::load(&state.capability_root)?;
-    let Some(index) = state.steps.iter().position(|step| {
-        matches!(
-            step.status,
-            StepStatus::AwaitingAgent | StepStatus::AwaitingHuman
-        )
-    }) else {
-        return Err(Error::CapabilityRun {
-            message: "the run is not waiting for an agent or human handoff".to_owned(),
-        });
-    };
-    let step_id = state.steps[index].id.clone();
-    match state.steps[index].status {
-        StepStatus::AwaitingAgent => {
-            let Some(artifacts) = input.artifacts else {
-                return Err(Error::CapabilityRun {
-                    message: format!("agent handoff `{step_id}` needs --artifacts"),
-                });
-            };
-            let copied = copy_artifacts(&artifacts, &paths.run_dir, &step_id)?;
-            state.steps[index].artifacts = copied;
-            state.steps[index].status = StepStatus::Succeeded;
+    let mut start = None;
+    if input.retry
+        && let Some(index) = state
+            .steps
+            .iter()
+            .position(|step| step.status == StepStatus::Failed)
+    {
+        for step in state.steps.iter_mut().skip(index) {
+            step.status = StepStatus::Pending;
+            step.exit_code = None;
+            step.stdout.clear();
+            step.stderr.clear();
+            step.error = None;
         }
-        StepStatus::AwaitingHuman => {
-            let Some(answers) = input.answers else {
-                return Err(Error::CapabilityRun {
-                    message: format!("human handoff `{step_id}` needs --answer"),
-                });
-            };
-            copy_answers(&answers, &paths.run_dir, &step_id)?;
-            state.steps[index].status = StepStatus::Succeeded;
-        }
-        _ => {}
+        state.status = RunStatus::Running;
+        state.updated_at = now_secs()?;
+        save_state(&paths, &state)?;
+        start = Some(index);
     }
-    state.status = RunStatus::Running;
-    state.updated_at = now_secs()?;
-    save_state(&paths, &state)?;
-    execute_workflow(&capability, &paths, &mut state, index + 1).await?;
+    if start.is_none() {
+        let Some(index) = state.steps.iter().position(|step| {
+            matches!(
+                step.status,
+                StepStatus::AwaitingAgent | StepStatus::AwaitingHuman
+            )
+        }) else {
+            return Err(Error::CapabilityRun {
+                message: "the run is not waiting for an agent or human handoff".to_owned(),
+            });
+        };
+        let step_id = state.steps[index].id.clone();
+        match state.steps[index].status {
+            StepStatus::AwaitingAgent => {
+                let Some(artifacts) = input.artifacts else {
+                    return Err(Error::CapabilityRun {
+                        message: format!("agent handoff `{step_id}` needs --artifacts"),
+                    });
+                };
+                let copied = copy_artifacts(&artifacts, &paths.run_dir, &step_id)?;
+                state.steps[index].artifacts = copied;
+                state.steps[index].status = StepStatus::Succeeded;
+            }
+            StepStatus::AwaitingHuman => {
+                let Some(answers) = input.answers else {
+                    return Err(Error::CapabilityRun {
+                        message: format!("human handoff `{step_id}` needs --answer"),
+                    });
+                };
+                copy_answers(&answers, &paths.run_dir, &step_id)?;
+                state.steps[index].status = StepStatus::Succeeded;
+            }
+            _ => {}
+        }
+        state.status = RunStatus::Running;
+        state.updated_at = now_secs()?;
+        save_state(&paths, &state)?;
+        start = Some(index + 1);
+    }
+    execute_workflow(&capability, &paths, &mut state, start.unwrap_or(0)).await?;
     let evidence_path = finalize_run(&capability, &paths, &mut state)?;
     Ok(CapabilityOutcome {
         paths,
