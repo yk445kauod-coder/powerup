@@ -502,7 +502,7 @@ processes. Declare a `path` input and the host reads that file for the guest.
 
 ```yaml
 name: pdf-table
-version: 0.3.0
+version: 0.4.0
 description: Extract a table from a PDF
 inputs:
   - name: pdf
@@ -539,8 +539,10 @@ The host writes a JSON request to guest memory. Path inputs appear as base64 in
 `files`, with failures in `file_errors`. The guest writes a JSON response with
 `stdout`, `stderr`, and `exit_code`. A non-zero exit code is propagated.
 
-`pdf-table` is the reference implementation: `src/pdf.rs` parses PDFs,
-`src/table.rs` reconstructs positioned tables, and `src/lib.rs` owns the ABI.
+`pdf-table` is the reference implementation: `src/pdf.rs` parses PDFs and
+decrypts standard-security dictionaries, `src/security.rs` handles RC4 and AES,
+`src/table.rs` reconstructs positioned and vector-ruled tables, and `src/lib.rs`
+owns the ABI.
 
 ### Flows
 

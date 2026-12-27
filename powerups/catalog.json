@@ -394,7 +394,7 @@
     },
     {
       "category": "data",
-      "description": "Extract a positioned text table from compressed or object-stream PDF pages without external PDF packages.",
+      "description": "Extract a positioned text table from compressed, encrypted, vector-ruled, or searchable scanned PDF pages using Rust compiled to WebAssembly.",
       "docPath": "powerups/data/pdf-table/POWERUP.md",
       "kind": "executable",
       "name": "pdf-table",
@@ -403,9 +403,14 @@
         "pdf",
         "tables",
         "extraction",
-        "data"
+        "data",
+        "wasm",
+        "rust",
+        "encryption",
+        "vector",
+        "scanned"
       ],
-      "version": "0.2.0"
+      "version": "0.4.0"
     },
     {
       "category": "data",

@@ -5,6 +5,7 @@
 //! WASI filesystem, network, or external PDF package is involved.
 
 mod pdf;
+mod security;
 mod table;
 
 use std::collections::BTreeMap;
@@ -112,19 +113,27 @@ fn run(request: &Request) -> Result<String, String> {
         .get("page")
         .map_or(Ok(1), |value| value.trim().parse())
         .map_err(|_| "page must be a whole number".to_owned())?;
+    let password = request.inputs.get("password").map_or("", String::as_str);
     if page < 0 {
         return Err("page must be 0 or greater".to_owned());
     }
     let all_pages = page == 0;
-    let pages = pdf::parse_pdf(&bytes, page as usize).map_err(|error| error.to_string())?;
+    let pages =
+        pdf::parse_pdf(&bytes, page as usize, password).map_err(|error| error.to_string())?;
     let mut stdout = String::new();
     let mut seen_headers: Vec<Vec<String>> = Vec::new();
     let mut emitted = false;
     for page in pages {
-        let rows = table::table_rows(table::group_rows(page.fragments));
+        let rows = table::table_rows(table::group_rows(page.fragments), &page.rules);
         if rows.is_empty() {
             if all_pages {
                 continue;
+            }
+            if page.image_count > 0 {
+                return Err(format!(
+                    "page {} is an image-only scan without an OCR text layer; run OCR first",
+                    page.number
+                ));
             }
             return Err(format!("page {} has no positioned table text", page.number));
         }
@@ -155,7 +164,10 @@ fn run(request: &Request) -> Result<String, String> {
         }
     }
     if !emitted {
-        return Err("no positioned table text was found in the selected page(s)".to_owned());
+        return Err(
+            "no positioned table text was found; image-only scans need an OCR text layer"
+                .to_owned(),
+        );
     }
     Ok(stdout)
 }

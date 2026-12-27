@@ -1,0 +1,11 @@
+name: extracts text from a scanned page with an OCR text layer
+inputs:
+  pdf: fixtures/searchable-scan.pdf
+  format: csv
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+    - "Grace,Admiral,Compiler"

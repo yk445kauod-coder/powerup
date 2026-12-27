@@ -1,0 +1,9 @@
+name: reports an image-only scan without inventing OCR text
+inputs:
+  pdf: fixtures/image-only-scan.pdf
+  page: "1"
+expect:
+  exit_code: 2
+  stderr_contains:
+    - "OCR"
+    - "image-only"

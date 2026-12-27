@@ -1,0 +1,11 @@
+name: follows a transformed vector table
+inputs:
+  pdf: fixtures/vector-table-ctm.pdf
+  format: csv
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+    - "Grace,Admiral,Compiler"

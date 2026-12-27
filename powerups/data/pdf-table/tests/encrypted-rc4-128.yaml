@@ -1,0 +1,9 @@
+name: decrypts a 128-bit RC4 PDF
+inputs:
+  pdf: fixtures/encrypted-rc4-128.pdf
+  password: open-sesame
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Grace,Admiral,Compiler"

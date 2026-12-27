@@ -1,0 +1,9 @@
+name: decrypts an AES-256 revision 6 PDF with the owner password
+inputs:
+  pdf: fixtures/encrypted-aes-256-r6.pdf
+  password: owner-secret
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"

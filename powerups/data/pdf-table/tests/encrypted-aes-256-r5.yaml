@@ -1,0 +1,9 @@
+name: decrypts an AES-256 revision 5 PDF
+inputs:
+  pdf: fixtures/encrypted-aes-256-r5.pdf
+  password: open-sesame
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Grace,Admiral,Compiler"

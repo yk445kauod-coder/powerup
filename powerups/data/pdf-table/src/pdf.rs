@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 
+use crate::security::{self, Config as SecurityConfig, SecurityHandler};
+
 pub type Dict = BTreeMap<String, Value>;
 
 #[derive(Clone, Debug)]
@@ -441,14 +443,28 @@ impl<'a> Parser<'a> {
 
 pub struct PdfDocument {
     objects: BTreeMap<u32, Value>,
+    generations: BTreeMap<u32, u16>,
+    security: Option<SecurityHandler>,
 }
 
 impl PdfDocument {
-    fn new(bytes: &[u8]) -> Result<Self> {
+    fn new(bytes: &[u8], password: &[u8]) -> Result<Self> {
         let mut document = Self {
             objects: BTreeMap::new(),
+            generations: BTreeMap::new(),
+            security: None,
         };
         document.load_objects(bytes);
+        if let Some((encrypt, id, encrypt_object)) = document.find_encryption(bytes)? {
+            let value = document.resolve(&encrypt);
+            let Some(dict) = value.as_dict() else {
+                return Err(err("PDF encryption dictionary is not a dictionary"));
+            };
+            let config = document.security_config(dict, id)?;
+            let handler = SecurityHandler::open(&config, password).map_err(err)?;
+            document.decrypt_objects(&handler, encrypt_object)?;
+            document.security = Some(handler);
+        }
         document.expand_object_streams()?;
         Ok(document)
     }
@@ -487,11 +503,217 @@ impl PdfDocument {
                 }
             }
             self.objects.insert(number, value);
-            let _ = generation;
+            self.generations
+                .insert(number, generation.min(u16::MAX as u32) as u16);
             position = find_word(bytes, start, b"endobj")
                 .map(|offset| offset + b"endobj".len())
                 .unwrap_or(start + 1);
         }
+    }
+
+    fn find_encryption(&self, bytes: &[u8]) -> Result<Option<(Value, Vec<u8>, Option<u32>)>> {
+        let mut candidates: Vec<Dict> = Vec::new();
+        let mut position = 0;
+        while let Some(start) = find_word(bytes, position, b"trailer") {
+            let after = start + b"trailer".len();
+            if after < bytes.len() {
+                let mut parser = Parser::new(&bytes[after..]);
+                if let Ok(Value::Dict(dict)) = parser.value() {
+                    candidates.push(dict);
+                }
+            }
+            position = after;
+            if position >= bytes.len() {
+                break;
+            }
+        }
+        for value in self.objects.values() {
+            if let Some(dict) = value.as_dict()
+                && dict.get("Type").and_then(Value::as_name) == Some("XRef")
+            {
+                candidates.push(dict.clone());
+            }
+        }
+        let mut fallback = None;
+        for dict in candidates {
+            let Some(encrypt) = dict.get("Encrypt").cloned() else {
+                continue;
+            };
+            let id = match dict.get("ID").map(|value| self.resolve(value)) {
+                Some(Value::Array(values)) => values
+                    .into_iter()
+                    .find_map(|value| match self.resolve(&value) {
+                        Value::Str(bytes) => Some(bytes),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+                Some(Value::Str(bytes)) => bytes,
+                _ => Vec::new(),
+            };
+            let object = match encrypt {
+                Value::Ref(number) => Some(number),
+                _ => None,
+            };
+            let candidate = (encrypt, id, object);
+            if candidate.1.is_empty() {
+                fallback.get_or_insert(candidate);
+            } else {
+                return Ok(Some(candidate));
+            }
+        }
+        Ok(fallback)
+    }
+
+    fn security_config(&self, dict: &Dict, id: Vec<u8>) -> Result<SecurityConfig> {
+        let revision = self
+            .get(dict, "R")
+            .and_then(|value| value.as_int())
+            .ok_or_else(|| err("PDF encryption dictionary has no /R revision"))?;
+        if !(2..=6).contains(&revision) {
+            return Err(err(format!(
+                "unsupported PDF encryption revision {revision}"
+            )));
+        }
+        let revision = revision as u8;
+        let version = self
+            .get(dict, "V")
+            .and_then(|value| value.as_int())
+            .unwrap_or(0);
+        let owner = self
+            .get(dict, "O")
+            .and_then(|value| match value {
+                Value::Str(bytes) => Some(bytes),
+                _ => None,
+            })
+            .ok_or_else(|| err("PDF encryption dictionary has no /O owner entry"))?;
+        let user = self
+            .get(dict, "U")
+            .and_then(|value| match value {
+                Value::Str(bytes) => Some(bytes),
+                _ => None,
+            })
+            .ok_or_else(|| err("PDF encryption dictionary has no /U user entry"))?;
+        let encrypted_key = if revision >= 5 {
+            self.get(dict, "UE")
+                .and_then(|value| match value {
+                    Value::Str(bytes) => Some(bytes),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let owner_encrypted_key = if revision >= 5 {
+            self.get(dict, "OE")
+                .and_then(|value| match value {
+                    Value::Str(bytes) => Some(bytes),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let permissions = self
+            .get(dict, "P")
+            .and_then(|value| value.as_int())
+            .unwrap_or(0) as i32;
+        let encrypt_metadata = self
+            .get(dict, "EncryptMetadata")
+            .and_then(|value| match value {
+                Value::Bool(value) => Some(value),
+                _ => None,
+            })
+            .unwrap_or(true);
+        let method = if revision >= 5 {
+            security::Method::Aes256
+        } else if version >= 4 {
+            self.crypt_method(dict)?
+        } else {
+            security::Method::Rc4
+        };
+        let key_len = if revision == 2 {
+            5
+        } else if revision >= 5 {
+            32
+        } else {
+            (self
+                .get(dict, "Length")
+                .and_then(|value| value.as_int())
+                .unwrap_or(128)
+                / 8)
+            .clamp(5, 16) as usize
+        };
+        Ok(SecurityConfig {
+            revision,
+            key_len,
+            method,
+            encrypt_metadata,
+            owner,
+            user,
+            encrypted_key,
+            owner_encrypted_key,
+            permissions,
+            id,
+        })
+    }
+
+    fn crypt_method(&self, dict: &Dict) -> Result<security::Method> {
+        let filter = self
+            .get(dict, "StmF")
+            .or_else(|| self.get(dict, "StrF"))
+            .and_then(|value| match value {
+                Value::Name(name) => Some(name),
+                _ => None,
+            })
+            .unwrap_or_else(|| "Identity".to_owned());
+        if filter == "Identity" {
+            return Ok(security::Method::Identity);
+        }
+        let Some(crypt_filters) = self.get_dict(dict, "CF") else {
+            return Ok(security::Method::Rc4);
+        };
+        let Some(filter_dict) = self.get_dict(&crypt_filters, &filter) else {
+            return Err(err(format!(
+                "PDF encryption references missing crypt filter `{filter}`"
+            )));
+        };
+        let method = self
+            .get(&filter_dict, "CFM")
+            .and_then(|value| match value {
+                Value::Name(name) => Some(name),
+                _ => None,
+            })
+            .unwrap_or_else(|| "V2".to_owned());
+        match method.as_str() {
+            "AESV2" => Ok(security::Method::Aes128),
+            "AESV3" => Ok(security::Method::Aes256),
+            "V2" | "None" => Ok(security::Method::Rc4),
+            _ => Err(err(format!(
+                "unsupported PDF crypt filter method `{method}`"
+            ))),
+        }
+    }
+
+    fn decrypt_objects(
+        &mut self,
+        handler: &SecurityHandler,
+        encrypt_object: Option<u32>,
+    ) -> Result<()> {
+        for (number, value) in &mut self.objects {
+            if Some(*number) == encrypt_object {
+                continue;
+            }
+            let kind = value
+                .as_dict()
+                .and_then(|dict| dict.get("Type"))
+                .and_then(Value::as_name);
+            if matches!(kind, Some("XRef" | "Metadata")) {
+                continue;
+            }
+            let generation = self.generations.get(number).copied().unwrap_or(0);
+            *value = decrypt_value(value.clone(), *number, generation, handler)?;
+        }
+        Ok(())
     }
 
     fn expand_object_streams(&mut self) -> Result<()> {
@@ -571,6 +793,22 @@ impl PdfDocument {
     fn get_dict(&self, dict: &Dict, key: &str) -> Option<Dict> {
         self.get(dict, key)
             .and_then(|value| value.as_dict().cloned())
+    }
+
+    fn image_count(&self, resources: &Dict) -> usize {
+        let Some(xobjects) = self.get_dict(resources, "XObject") else {
+            return 0;
+        };
+        xobjects
+            .values()
+            .filter(|value| {
+                self.resolve(value)
+                    .as_dict()
+                    .and_then(|dict| dict.get("Subtype"))
+                    .and_then(Value::as_name)
+                    == Some("Image")
+            })
+            .count()
     }
 
     fn pages(&self) -> Vec<PageInfo> {
@@ -699,9 +937,59 @@ struct FontInfo {
     two_byte: bool,
 }
 
+#[derive(Debug)]
 pub struct Page {
     pub number: usize,
     pub fragments: Vec<Fragment>,
+    pub rules: Vec<Rule>,
+    pub image_count: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Rule {
+    pub x1: f64,
+    pub y1: f64,
+    pub x2: f64,
+    pub y2: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Matrix {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    e: f64,
+    f: f64,
+}
+
+impl Matrix {
+    const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: 0.0,
+        f: 0.0,
+    };
+
+    fn multiply(self, other: Self) -> Self {
+        Self {
+            a: self.a * other.a + self.c * other.b,
+            b: self.b * other.a + self.d * other.b,
+            c: self.a * other.c + self.c * other.d,
+            d: self.b * other.c + self.d * other.d,
+            e: self.a * other.e + self.c * other.f + self.e,
+            f: self.b * other.e + self.d * other.f + self.f,
+        }
+    }
+
+    fn apply(self, x: f64, y: f64) -> (f64, f64) {
+        (
+            self.a * x + self.c * y + self.e,
+            self.b * x + self.d * y + self.f,
+        )
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -712,11 +1000,11 @@ pub struct Fragment {
     pub size: f64,
 }
 
-pub fn parse_pdf(bytes: &[u8], page_number: usize) -> Result<Vec<Page>> {
+pub fn parse_pdf(bytes: &[u8], page_number: usize, password: &str) -> Result<Vec<Page>> {
     if !bytes.starts_with(b"%PDF") {
         return Err(err("input is not a PDF file"));
     }
-    let document = PdfDocument::new(bytes)?;
+    let document = PdfDocument::new(bytes, password.as_bytes())?;
     let pages = document.pages();
     if pages.is_empty() {
         return Err(err("PDF has no readable pages"));
@@ -744,9 +1032,58 @@ pub fn parse_pdf(bytes: &[u8], page_number: usize) -> Result<Vec<Page>> {
         } else {
             extract_fragments(&content, &document.fonts(&page.resources))
         };
-        result.push(Page { number, fragments });
+        let rules = extract_rules(&content);
+        result.push(Page {
+            number,
+            fragments,
+            rules,
+            image_count: document.image_count(&page.resources),
+        });
     }
     Ok(result)
+}
+
+fn decrypt_value(
+    value: Value,
+    object: u32,
+    generation: u16,
+    handler: &SecurityHandler,
+) -> Result<Value> {
+    Ok(match value {
+        Value::Str(bytes) => Value::Str(
+            handler
+                .decrypt_string(object, generation, &bytes)
+                .map_err(err)?,
+        ),
+        Value::Array(values) => Value::Array(
+            values
+                .into_iter()
+                .map(|value| decrypt_value(value, object, generation, handler))
+                .collect::<Result<Vec<_>>>()?,
+        ),
+        Value::Dict(dict) => Value::Dict(decrypt_dict(dict, object, generation, handler)?),
+        Value::Stream(mut stream) => {
+            stream.data = handler
+                .decrypt_stream(object, generation, &stream.data)
+                .map_err(err)?;
+            stream.dict = decrypt_dict(stream.dict, object, generation, handler)?;
+            Value::Stream(stream)
+        }
+        other => other,
+    })
+}
+
+fn decrypt_dict(
+    dict: Dict,
+    object: u32,
+    generation: u16,
+    handler: &SecurityHandler,
+) -> Result<Dict> {
+    dict.into_iter()
+        .map(|(key, value)| {
+            decrypt_value(value, object, generation, handler).map(|value| (key, value))
+        })
+        .collect()
 }
 
 fn find_object_header(bytes: &[u8], start: usize) -> Option<(u32, u32, usize)> {
@@ -1194,6 +1531,106 @@ fn cp1252(bytes: &[u8]) -> String {
         .collect()
 }
 
+fn extract_rules(content: &[u8]) -> Vec<Rule> {
+    let mut rules = Vec::new();
+    let mut operands: Vec<Value> = Vec::new();
+    let mut parser = Parser::new(content);
+    let mut path: Vec<(f64, f64)> = Vec::new();
+    let mut start = None;
+    let mut ctm = Matrix::IDENTITY;
+    let mut saved: Vec<Matrix> = Vec::new();
+    while let Ok(Some(token)) = parser.lexer.next() {
+        match token {
+            Token::ArrayStart => {
+                let mut values = Vec::new();
+                while let Ok(Some(inner)) = parser.lexer.next() {
+                    if matches!(inner, Token::ArrayEnd) {
+                        break;
+                    }
+                    if let Ok(value) = parser.value_from(inner) {
+                        values.push(value);
+                    }
+                }
+                operands.push(Value::Array(values));
+            }
+            Token::DictStart => {
+                let _ = parser.value_from(Token::DictStart);
+            }
+            Token::Word(operator) => {
+                let number = |index: usize| operands.get(index).and_then(Value::as_number);
+                match operator.as_str() {
+                    "q" => saved.push(ctm),
+                    "Q" => {
+                        if let Some(saved) = saved.pop() {
+                            ctm = saved;
+                        }
+                    }
+                    "cm" if operands.len() >= 6 => {
+                        let matrix = Matrix {
+                            a: number(0).unwrap_or(1.0),
+                            b: number(1).unwrap_or(0.0),
+                            c: number(2).unwrap_or(0.0),
+                            d: number(3).unwrap_or(1.0),
+                            e: number(4).unwrap_or(0.0),
+                            f: number(5).unwrap_or(0.0),
+                        };
+                        ctm = ctm.multiply(matrix);
+                    }
+                    "m" if operands.len() >= 2 => {
+                        let point = ctm.apply(number(0).unwrap_or(0.0), number(1).unwrap_or(0.0));
+                        path.clear();
+                        path.push(point);
+                        start = Some(point);
+                    }
+                    "l" if operands.len() >= 2 => {
+                        let point = ctm.apply(number(0).unwrap_or(0.0), number(1).unwrap_or(0.0));
+                        path.push(point);
+                    }
+                    "re" if operands.len() >= 4 => {
+                        let x = number(0).unwrap_or(0.0);
+                        let y = number(1).unwrap_or(0.0);
+                        let width = number(2).unwrap_or(0.0);
+                        let height = number(3).unwrap_or(0.0);
+                        path.clear();
+                        path.extend([
+                            ctm.apply(x, y),
+                            ctm.apply(x + width, y),
+                            ctm.apply(x + width, y + height),
+                            ctm.apply(x, y + height),
+                            ctm.apply(x, y),
+                        ]);
+                        start = Some(ctm.apply(x, y));
+                    }
+                    "h" => {
+                        if let Some(first) = start {
+                            path.push(first);
+                        }
+                    }
+                    "S" | "s" | "B" | "b" | "B*" | "b*" | "f" | "F" | "f*" | "n" => {
+                        for pair in path.windows(2) {
+                            let (x1, y1) = pair[0];
+                            let (x2, y2) = pair[1];
+                            if (x1 - x2).abs() > 0.01 || (y1 - y2).abs() > 0.01 {
+                                rules.push(Rule { x1, y1, x2, y2 });
+                            }
+                        }
+                        path.clear();
+                        start = None;
+                    }
+                    _ => {}
+                }
+                operands.clear();
+            }
+            other => {
+                if let Ok(value) = parser.value_from(other) {
+                    operands.push(value);
+                }
+            }
+        }
+    }
+    rules
+}
+
 fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<Fragment> {
     let mut fragments = Vec::new();
     let mut operands: Vec<Value> = Vec::new();
@@ -1205,6 +1642,8 @@ fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<
     let mut leading = 14.4;
     let mut font_size = 0.0;
     let mut current_font: Option<FontInfo> = None;
+    let mut ctm = Matrix::IDENTITY;
+    let mut saved: Vec<Matrix> = Vec::new();
     while let Ok(Some(token)) = parser.lexer.next() {
         match token {
             Token::ArrayStart => {
@@ -1224,6 +1663,23 @@ fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<
             }
             Token::Word(operator) => {
                 match operator.as_str() {
+                    "q" => saved.push(ctm),
+                    "Q" => {
+                        if let Some(saved) = saved.pop() {
+                            ctm = saved;
+                        }
+                    }
+                    "cm" if operands.len() >= 6 => {
+                        let matrix = Matrix {
+                            a: operands[0].as_number().unwrap_or(1.0),
+                            b: operands[1].as_number().unwrap_or(0.0),
+                            c: operands[2].as_number().unwrap_or(0.0),
+                            d: operands[3].as_number().unwrap_or(1.0),
+                            e: operands[4].as_number().unwrap_or(0.0),
+                            f: operands[5].as_number().unwrap_or(0.0),
+                        };
+                        ctm = ctm.multiply(matrix);
+                    }
                     "BT" => {
                         x = 0.0;
                         y = 0.0;
@@ -1243,24 +1699,23 @@ fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<
                             .unwrap_or(leading);
                     }
                     "Tm" if operands.len() >= 6 => {
-                        x = operands[operands.len() - 2].as_number().unwrap_or(x);
-                        y = operands[operands.len() - 1].as_number().unwrap_or(y);
+                        let text_x = operands[operands.len() - 2].as_number().unwrap_or(x);
+                        let text_y = operands[operands.len() - 1].as_number().unwrap_or(y);
+                        (x, y) = ctm.apply(text_x, text_y);
                         line_x = x;
                         line_y = y;
                     }
                     "Td" | "TD" if operands.len() >= 2 => {
                         line_x += operands[operands.len() - 2].as_number().unwrap_or(0.0);
                         line_y += operands[operands.len() - 1].as_number().unwrap_or(0.0);
-                        x = line_x;
-                        y = line_y;
+                        (x, y) = ctm.apply(line_x, line_y);
                         if operator == "TD" {
                             leading = -operands[operands.len() - 1].as_number().unwrap_or(0.0);
                         }
                     }
                     "T*" => {
                         line_y -= leading;
-                        x = line_x;
-                        y = line_y;
+                        (x, y) = ctm.apply(line_x, line_y);
                     }
                     "Tj" => {
                         if let Some(Value::Str(bytes)) = operands.last() {
@@ -1292,8 +1747,7 @@ fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<
                     }
                     "'" => {
                         line_y -= leading;
-                        x = line_x;
-                        y = line_y;
+                        (x, y) = ctm.apply(line_x, line_y);
                         if let Some(Value::Str(bytes)) = operands.last() {
                             fragments.push(Fragment {
                                 x,
@@ -1305,8 +1759,7 @@ fn extract_fragments(content: &[u8], fonts: &BTreeMap<String, FontInfo>) -> Vec<
                     }
                     "\"" => {
                         line_y -= leading;
-                        x = line_x;
-                        y = line_y;
+                        (x, y) = ctm.apply(line_x, line_y);
                         if let Some(Value::Str(bytes)) = operands.last() {
                             fragments.push(Fragment {
                                 x,

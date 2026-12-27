@@ -6,6 +6,24 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `pdf-table` 0.4.0 reads password-protected PDFs with the PDF Standard Security
+  Handler: RC4 40/128-bit, AES-128, and AES-256 revisions 5 and 6, with user or
+  owner passwords. Strings, object streams, and page streams are decrypted
+  before parsing.
+- Vector-ruled tables are now first-class: path operators and the current
+  transformation matrix are tracked, vertical rules become column boundaries,
+  and cell text remains the source of values.
+- Searchable scanned PDFs are covered by regression fixtures and tests. Pages
+  that are image-only scans without an OCR text layer are detected and reported
+  with an actionable error instead of an empty table.
+
+### Changed
+
+- `pdf-table` documentation, manifest, catalog metadata, and test matrix now
+  describe the expanded PDF scope.
+
 ## [0.14.0] - 2026-12-27
 
 ### Added

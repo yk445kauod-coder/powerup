@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pdf::Fragment;
+use crate::pdf::{Fragment, Rule};
 
 pub struct Row {
     pub y: f64,
@@ -37,8 +37,11 @@ pub fn group_rows(mut fragments: Vec<Fragment>) -> Vec<Row> {
     rows
 }
 
-pub fn table_rows(rows: Vec<Row>) -> Vec<Vec<String>> {
+pub fn table_rows(rows: Vec<Row>, rules: &[Rule]) -> Vec<Vec<String>> {
     let rows = filter_by_size(rows);
+    if let Some(table) = table_rows_from_rules(&rows, rules) {
+        return table;
+    }
     let mut anchor_values = anchors(&rows);
     if anchor_values.len() < 2 {
         return Vec::new();
@@ -89,6 +92,84 @@ pub fn table_rows(rows: Vec<Row>) -> Vec<Vec<String>> {
         cleaned.push(values);
     }
     cleaned
+}
+
+fn table_rows_from_rules(rows: &[Row], rules: &[Rule]) -> Option<Vec<Vec<String>>> {
+    let mut vertical: Vec<f64> = rules
+        .iter()
+        .filter(|rule| (rule.x1 - rule.x2).abs() <= 1.0 && (rule.y1 - rule.y2).abs() >= 8.0)
+        .map(|rule| (rule.x1 + rule.x2) / 2.0)
+        .collect();
+    vertical.sort_by(f64::total_cmp);
+    let mut boundaries: Vec<f64> = Vec::new();
+    for x in vertical {
+        if boundaries.last().is_none_or(|last| x - last > 2.0) {
+            boundaries.push(x);
+        }
+    }
+    if boundaries.len() < 3 {
+        return None;
+    }
+    let columns = boundaries.len() - 1;
+    let lowest = rules
+        .iter()
+        .filter(|rule| (rule.x1 - rule.x2).abs() <= 1.0)
+        .map(|rule| rule.y1.min(rule.y2))
+        .reduce(f64::min)
+        .unwrap_or(f64::NEG_INFINITY);
+    let highest = rules
+        .iter()
+        .filter(|rule| (rule.x1 - rule.x2).abs() <= 1.0)
+        .map(|rule| rule.y1.max(rule.y2))
+        .reduce(f64::max)
+        .unwrap_or(f64::INFINITY);
+    let mut output: Vec<Vec<String>> = Vec::new();
+    for row in rows {
+        if row.y < lowest - 2.0 || row.y > highest + 2.0 {
+            continue;
+        }
+        let mut cells: Vec<Vec<String>> = vec![Vec::new(); columns];
+        for fragment in &row.fragments {
+            if fragment.text.trim().is_empty() || fragment.x < boundaries[0] - 2.0 {
+                continue;
+            }
+            let mut column = 0;
+            for index in 1..boundaries.len() {
+                if fragment.x + 2.0 >= boundaries[index] {
+                    column = index - 1;
+                }
+            }
+            cells[column].push(fragment.text.trim().to_owned());
+        }
+        let values: Vec<String> = cells
+            .into_iter()
+            .map(|parts| parts.join(" ").trim().to_owned())
+            .collect();
+        if values.iter().filter(|value| !value.is_empty()).count() >= 2 {
+            output.push(values);
+        }
+    }
+    clean_rows(output, columns)
+}
+
+fn clean_rows(mut output: Vec<Vec<String>>, columns: usize) -> Option<Vec<Vec<String>>> {
+    while output
+        .first()
+        .is_some_and(|values| values.iter().filter(|value| !value.is_empty()).count() < columns)
+    {
+        output.remove(0);
+    }
+    let Some(header) = output.first().cloned() else {
+        return None;
+    };
+    let mut cleaned = vec![header.clone()];
+    for values in output.into_iter().skip(1) {
+        if values == header || is_summary(&values) {
+            continue;
+        }
+        cleaned.push(values);
+    }
+    Some(cleaned)
 }
 
 fn anchors(rows: &[Row]) -> Vec<f64> {

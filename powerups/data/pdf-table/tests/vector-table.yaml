@@ -1,0 +1,11 @@
+name: extracts a table drawn with vector rules
+inputs:
+  pdf: fixtures/vector-table.pdf
+  format: csv
+  page: "1"
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+    - "Grace,Admiral,Compiler"

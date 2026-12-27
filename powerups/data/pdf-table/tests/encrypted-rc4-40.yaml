@@ -1,0 +1,9 @@
+name: decrypts a 40-bit RC4 PDF
+inputs:
+  pdf: fixtures/encrypted-rc4-40.pdf
+  password: open-sesame
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"

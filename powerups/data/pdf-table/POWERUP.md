@@ -1,13 +1,13 @@
 ---
 name: pdf-table
-description: Extract positioned text tables from compressed or object-stream PDF pages with a Rust/WebAssembly guest.
+description: Extract positioned text tables from compressed, encrypted, vector-ruled, or searchable scanned PDF pages with a Rust/WebAssembly guest.
 license: MIT
 compatibility: Runs as an isolated WebAssembly guest in the Powerup host; no Python, WASI filesystem, or network access is required.
 metadata:
-  version: 0.3.0
+  version: 0.4.0
   author: Powerup Library
   category: data
-  tags: pdf, tables, extraction, data, wasm, rust
+  tags: pdf, tables, extraction, data, wasm, rust, encryption, vector, scanned
 ---
 
 # pdf-table
@@ -16,8 +16,9 @@ Extract the rows of a positioned text table from a PDF page and return them as
 CSV or JSON. The implementation is Rust compiled to WebAssembly; the PDF bytes
 are passed by the host, so the guest never opens the filesystem itself.
 
-Use it for invoices, statements, reports, and exports that contain selectable
-text arranged in columns. It is not an OCR tool and it does not render pages.
+Use it for invoices, statements, reports, exports, and scanned documents that
+carry an OCR text layer. Image-only scans are detected but need an OCR pass that
+writes a text layer before their cells can be read.
 
 ## Quick start
 
@@ -25,6 +26,7 @@ text arranged in columns. It is not an OCR tool and it does not render pages.
 powerup run pdf-table --input pdf=report.pdf
 powerup run pdf-table --input pdf=report.pdf --input page=2
 powerup run pdf-table --input pdf=report.pdf --input page=0 --input format=json
+powerup run pdf-table --input pdf=locked.pdf --input password=open-sesame
 ```
 
 The path resolves from the directory where you ran `powerup`, including for an
@@ -37,6 +39,7 @@ installed copy of this powerup.
 | `pdf` | `path` | yes | — | Path to a PDF file |
 | `format` | `string` | no | `csv` | `csv`, `json` |
 | `page` | `integer` | no | `1` | `1` through the page count, or `0` for every page |
+| `password` | `string` | no | — | User or owner password for an encrypted PDF |
 
 The package rejects unknown inputs before the Wasm guest starts. A relative
 `pdf` path is resolved against the caller's working directory.
@@ -78,14 +81,23 @@ The pipeline is deliberately narrow and ordered:
 3. Decode `FlateDecode`, `ASCII85Decode`, `ASCIIHexDecode`, and
    `RunLengthDecode` streams, including PNG predictors on Flate data.
 4. Read text operators `Tm`, `Td`, `TD`, `T*`, `Tj`, `TJ`, `'`, and `"` with
-   their text matrices. Apply `/ToUnicode` CMaps for simple and composite fonts.
-5. Group fragments into rows by baseline, learn column anchors from rows with at
+   their text matrices and the current transformation matrix. Apply `/ToUnicode`
+   CMaps for simple and composite fonts.
+5. Decode PDF Standard Security Handler dictionaries for RC4 40/128-bit,
+   AES-128, and AES-256 revisions 5 and 6. Both user and owner passwords are
+   accepted; the file key is recovered from `/UE` or `/OE` and streams and
+   strings are decrypted before parsing.
+6. Track stroked and filled path segments (`m`, `l`, `re`, `S`, `s`, `B`, `f`)
+   and use vertical rules as column boundaries when a table is drawn with vector
+   grid lines. Text cells still supply the values.
+7. Group fragments into rows by baseline, learn column anchors from rows with at
    least two positioned cells, keep the densest vertical table band, and discard
    page titles, footers, repeated headers, and summary rows.
-6. Emit CSV or JSON from the cleaned rows.
+8. Emit CSV or JSON from the cleaned rows.
 
-The parser is built for positioned text, not for reconstructing reading order in
-flowing prose. It intentionally avoids guessing from rules or vector drawings.
+The parser is built for table pages, not for reconstructing reading order in
+flowing prose. Searchable scans work because their invisible OCR text is parsed
+exactly like ordinary positioned text.
 
 ## Files
 
@@ -138,13 +150,19 @@ to stderr; stdout is never filled with a partial table.
 | Not a PDF | `input is not a PDF file` |
 | Page out of range | `page 9 does not exist; this PDF has 3 page(s)` |
 | No table on the selected page | `page 1 has no positioned table text` |
+| Image-only scan | `page 1 is an image-only scan without an OCR text layer; run OCR first` |
+| Encrypted without a password | `PDF is encrypted; the password is missing or incorrect` |
+| Wrong password | `PDF is encrypted; the password is missing or incorrect` |
+| Unsupported encryption | `unsupported PDF encryption revision ...` |
 | Unsupported filter | `unsupported PDF stream filter \`...\`` |
-| No multi-column text in any page | `no positioned table text was found in the selected page(s)` |
+| No multi-column text in any page | `no positioned table text was found; image-only scans need an OCR text layer` |
 
 ## Limits
 
-- No OCR, scanned images, encrypted PDFs, or password prompts.
-- No vector-line or border detection; cells must be positioned text.
+- Image-only scans without an OCR text layer are not recognized; OCR engines
+  write the invisible text layer that this extractor reads.
+- Password-protected files require the password as an input; there is no
+  interactive prompt.
 - A font without a usable `/ToUnicode` map falls back to CP1252.
 - Multi-line cells are joined with a space.
 - A table needs at least two positioned columns.
@@ -167,7 +185,12 @@ The suite covers:
 - JSON row objects;
 - a two-page table with a repeated header;
 - a page tree and page dictionary inside an object stream;
-- a composite font decoded through a `/ToUnicode` CMap.
+- a composite font decoded through a `/ToUnicode` CMap;
+- RC4 40-bit and 128-bit PDFs, AES-128, AES-256 revision 5 user passwords, and
+  AES-256 revision 6 owner passwords;
+- incorrect and missing password failures;
+- a table drawn with vector rules;
+- a scanned page with an invisible OCR text layer.
 
 ## Security
 

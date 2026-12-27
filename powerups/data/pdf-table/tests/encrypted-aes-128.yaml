@@ -1,0 +1,9 @@
+name: decrypts an AES-128 PDF
+inputs:
+  pdf: fixtures/encrypted-aes-128.pdf
+  password: open-sesame
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
