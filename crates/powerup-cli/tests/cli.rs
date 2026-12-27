@@ -821,7 +821,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, tool, blueprint, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, tool, blueprint, capability, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
@@ -2224,4 +2224,93 @@ fn capability_validate_reports_errors_with_nonzero_exit() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains("CAPABILITY.md"));
+}
+
+fn copy_tree(source: &Path, target: &Path) {
+    fs::create_dir_all(target).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let file_type = entry.file_type().unwrap();
+        let destination = target.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_tree(&entry.path(), &destination);
+        } else if file_type.is_file() {
+            fs::copy(entry.path(), destination).unwrap();
+        }
+    }
+}
+
+#[test]
+fn checked_in_capability_demo_validates_runs_and_resumes() {
+    let sandbox = Sandbox::new();
+    init_capability_git(sandbox.project());
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/capability-demo")
+        .canonicalize()
+        .unwrap();
+    copy_tree(
+        &source,
+        &sandbox.project().join("capabilities/capability-demo"),
+    );
+
+    sandbox
+        .cmd()
+        .args(["capability", "validate", "capabilities/capability-demo"])
+        .assert()
+        .success();
+
+    let output = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "capability",
+            "run",
+            "capability-demo",
+            "--input",
+            "task=proof",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let run: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(run["status"], "awaiting-agent");
+    let run_dir = run["runDir"].as_str().unwrap();
+    let artifacts = sandbox.project().join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    fs::write(artifacts.join("impl.txt"), "done\n").unwrap();
+
+    let output = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "capability",
+            "resume",
+            run_dir,
+            "--artifacts",
+            artifacts.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let resumed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(resumed["status"], "passed");
+    let evidence: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(resumed["evidencePath"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        evidence["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| check["name"] == "record")
+    );
 }

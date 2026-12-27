@@ -216,3 +216,37 @@ async fn refuses_a_failing_tool_and_keeps_its_stderr() {
             .contains("exited with 7")
     );
 }
+
+#[tokio::test]
+async fn rejects_missing_and_unknown_inputs_before_running() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "echo recorded {{note}}", false);
+    let missing = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::new(),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap_err()
+    .to_string();
+    assert!(missing.contains("missing required input `task`"));
+    let unknown = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([
+                ("task".to_owned(), "test".to_owned()),
+                ("extra".to_owned(), "value".to_owned()),
+            ]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap_err()
+    .to_string();
+    assert!(unknown.contains("unknown input `extra`"));
+}

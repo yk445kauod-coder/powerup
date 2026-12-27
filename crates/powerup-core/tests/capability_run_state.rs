@@ -114,7 +114,7 @@ fn in_place_run_records_the_starting_head() {
     init_repo(temp.path());
     let capability = write_capability_dir(temp.path());
     let options = CapabilityRunOptions {
-        inputs: BTreeMap::new(),
+        inputs: BTreeMap::from([("task".to_owned(), "do it".to_owned())]),
         workspace: temp.path().to_path_buf(),
         isolate: false,
     };

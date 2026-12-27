@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.0-F46623?style=flat-square" alt="Version 0.14.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.18.0-F46623?style=flat-square" alt="Version 0.18.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -35,13 +35,13 @@
 > Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.14.0:** Rust powerups can now run as sandboxed WebAssembly guests. `powerup build` compiles the guest, `powerup run` executes it with no host imports, and `pdf-table` ships as Rust instead of Python. [See the PDF powerup →](powerups/data/pdf-table)
+> **New in 0.18.0:** six deep blueprints build complete skills and suites — a research desk, code-review command, agent toolsmith, content foundry, security sweep and release conductor. Render one with `powerup blueprint create`, then validate, run and test the generated project immediately. [See deep blueprints →](#deep-blueprints)
 
 ## Contents
 
 | Start here | Go deeper |
 | --- | --- |
-| [Install](#install) · [Quick start](#quick-start) · [Demo](#demo) · [The three kinds](#the-three-kinds) · [How it works](#how-it-works) · [Examples](#examples) | [Format](#format) · [CLI reference](#cli-reference) · [MCP server](#mcp-server) · [Library](#library) · [Security](#security-and-trust) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Development](#development) |
+| [Install](#install) · [Quick start](#quick-start) · [Deep blueprints](#deep-blueprints) · [Demo](#demo) · [The three kinds](#the-three-kinds) · [How it works](#how-it-works) · [Examples](#examples) | [Format](#format) · [CLI reference](#cli-reference) · [MCP server](#mcp-server) · [Library](#library) · [Security](#security-and-trust) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Development](#development) |
 
 ---
 
@@ -93,7 +93,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.14.0 · 300 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.17.0 · 336 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -326,13 +326,111 @@ read every `POWERUP.md` as a resource, and load every powerup as a prompt.
 
 ---
 
+## Capability runtime
+
+A capability is a directory with `capability.yaml`, `CAPABILITY.md` and tool
+powerups under `tools/`. It adds typed inputs, a quality gate, an isolated git
+worktree and resumable handoffs on top of the powerup runtime.
+
+```sh
+powerup capability list
+powerup capability show capability-demo
+powerup capability validate examples/capability-demo
+powerup capability run examples/capability-demo --input task="add passkeys"
+```
+
+A run that reaches an agent handoff returns `awaiting-agent` and a run
+directory. Resume it with the agent's artifacts:
+
+```sh
+powerup capability resume .powerup/runs/<run-id> --artifacts ./artifacts
+```
+
+The run finishes with `evidence.json` and `change.patch`. See
+`examples/capability-demo` for the complete loop.
+
+## Deep blueprints
+
+A blueprint is a reviewable project template for the kind of work that is too
+specific for a blank scaffold: research with evidence discipline, a merge gate,
+an agent toolbelt, an editorial pass, a security sweep, or a release with a
+rollback plan. Blueprints are built into the binary, so they work offline.
+
+```sh
+powerup blueprint list
+powerup blueprint show research-desk
+powerup blueprint create research-desk team-research --set depth=exhaustive
+powerup validate team-research
+powerup tool list team-research
+powerup tool run team-research scout --input "question=Should we migrate this quarter?"
+```
+
+```console
+$ powerup blueprint list
+✦ 6 blueprint(s)
+
+  research-desk  expert  skill  Multi-pass research with source ledger and confidence rubric.
+      files: 13  inputs: 2
+  code-review-command  advanced  skill  A review workflow that separates correctness, risk and merge gates.
+      files: 12  inputs: 2
+  agent-toolsmith  expert  skill  Turn repeated agent improvisation into tested internal tools.
+      files: 12  inputs: 2
+  content-foundry  advanced  skill  Editorial workflow from promise to outline to polished draft.
+      files: 12  inputs: 2
+  security-sweep  expert  skill  Attack-surface mapping, evidenced findings, and release exit criteria.
+      files: 12  inputs: 2
+  release-conductor  advanced  suite  A ship-with-evidence suite: conductor skill, tools and release gate.
+      files: 14  inputs: 2
+```
+
+| Blueprint | Shape | What you get |
+| --- | --- | --- |
+| `research-desk` | skill | Decision framing, source ladder, evidence ledger, confidence rubric, and scout/ledger/brief tools |
+| `code-review-command` | skill | Diff digest, risk matrix, failure-mode checklist, and a merge gate |
+| `agent-toolsmith` | skill | Capability-gap framing, tool contracts, and a create/test/register loop for internal tools |
+| `content-foundry` | skill | Editorial promise, argument outline, voice guide, polish pass, and evidence notes |
+| `security-sweep` | skill | Threat model, attack-surface map, evidenced findings, severity rubric, and release gate |
+| `release-conductor` | suite | A conductor skill with changelog and checklist tools, plus a standalone release gate flow and `.mcp.json` |
+
+Each blueprint renders a complete tree, including `references/`, internal tools
+under `tools/`, declarative tests, and a runnable `POWERUP.md`. Values are typed:
+`--set depth=exhaustive` is checked against the blueprint's declared choices, and
+a typo fails before anything is written.
+
+The builder is deliberately conservative:
+
+- it renders into a hidden staging directory beside the destination;
+- it validates every generated `powerup.yaml` recursively, including skill tools;
+- it refuses `..` and absolute blueprint paths;
+- it refuses to overwrite without `--force`, and keeps a backup while replacing;
+- it never leaves a half-written project when validation fails.
+
+A suite is several powerups in one project. `release-conductor` demonstrates the
+pattern: the skill owns its internal tools, while `release-gate` is a standalone
+flow that CI can run without loading the skill.
+
+```sh
+powerup blueprint create release-conductor ship-lab
+powerup validate ship-lab/powerups/release-conductor
+powerup tool list ship-lab/powerups/release-conductor
+powerup run ship-lab/powerups/release-gate --input version=1.4.0
+powerup test ship-lab/powerups/release-gate
+```
+
+Agents have the same surface through MCP: `list-blueprints`, `show-blueprint`,
+and `create-blueprint`. The last action returns the generated path, file list and
+powerups, so an agent can scaffold, validate and use a new capability in one
+turn.
+
+---
+
 ## The three kinds
 
 | Kind | What you write | What it does | Best for |
 | --- | --- | --- | --- |
 | **Executable** | `run.command` or `wasm.artifact` + `wasm.source` | Runs one command template or a Rust/WebAssembly guest with typed inputs | Wrappers, scripts, portable Rust logic, automation |
 | **Flow** | `flow.steps` | Runs ordered commands and powerups, captures state, evaluates conditions | Pipelines, orchestration, multi-step recipes |
-| **Skill** | `POWERUP.md` + optional `scripts/`, `references/`, `assets/` | Returns instructions to an agent; executes nothing by itself | Playbooks, reviews, writing workflows, domain knowledge |
+| **Skill** | `POWERUP.md` + optional `scripts/`, `references/`, `assets/`, and `tools/*` | Returns instructions to an agent and exposes its internal tools over MCP; executes no command by itself | Playbooks, reviews, writing workflows, domain knowledge, agent toolbelts |
 
 ### Choose a kind
 
@@ -341,8 +439,43 @@ read every `POWERUP.md` as a resource, and load every powerup as a prompt.
 - Need to run several things in order, pass output forward, or skip a step? Use **flow**.
 - Need to teach an agent a workflow, with no command to execute? Use **skill**.
 
-A skill can still ship scripts. The difference is that `powerup run` does not execute a
-skill; MCP returns its instructions so the agent can decide what to do.
+A skill can ship scripts and internal tools. The difference is that `powerup run` does
+not execute a skill itself; MCP returns its instructions and exposes each tool under
+`tools/` as a namespaced tool, so the agent can invoke exactly the capability it needs.
+
+#### Internal skill tools
+
+A skill's `tools/` directory contains ordinary powerups. They can be commands, flows or
+Wasm guests, and they are validated with the skill:
+
+```text
+skill-toolbox/
+├── POWERUP.md
+├── powerup.yaml        # kind: skill
+└── tools/
+    ├── lookup/
+    │   ├── POWERUP.md
+    │   └── powerup.yaml
+    └── repo-check/
+        ├── POWERUP.md
+        └── powerup.yaml  # kind: flow
+```
+
+Tools are not separate catalog entries. They belong to the owning skill, are packed and
+exported with it, and appear in MCP as `<skill>__<tool>`. A prompt lists every tool and
+its inputs. Use:
+
+```sh
+powerup tool list skill-toolbox
+powerup tool run skill-toolbox lookup --input query=rust
+powerup tool new skill-toolbox echo --description "Echo a term" \
+  --command "echo {{query}}" --input query:string:required
+```
+
+An agent can create tools at runtime with the MCP `powerup` action `create-tool`, then
+call them immediately with `run-tool` or the next `tools/list`. This is the self-building
+loop: instructions stay reviewable in `POWERUP.md`, while executable capabilities are
+small, typed, and testable.
 
 ---
 
@@ -358,6 +491,7 @@ my-powerup/
 ├── scripts/         # optional: helpers a skill may call
 ├── references/      # optional: checklists and durable notes
 ├── assets/          # optional: templates and fixtures
+├── tools/           # optional: executable powerups owned by a skill
 ├── tests/           # optional: declarative tests/*.yaml
 └── fixtures/        # optional: offline inputs used by tests
 ```
@@ -502,7 +636,7 @@ processes. Declare a `path` input and the host reads that file for the guest.
 
 ```yaml
 name: pdf-table
-version: 0.4.0
+version: 0.5.0
 description: Extract a table from a PDF
 inputs:
   - name: pdf
@@ -539,15 +673,18 @@ The host writes a JSON request to guest memory. Path inputs appear as base64 in
 `files`, with failures in `file_errors`. The guest writes a JSON response with
 `stdout`, `stderr`, and `exit_code`. A non-zero exit code is propagated.
 
-`pdf-table` is the reference implementation: `src/pdf.rs` parses PDFs and
-decrypts standard-security dictionaries, `src/security.rs` handles RC4 and AES,
-`src/table.rs` reconstructs positioned and vector-ruled tables, and `src/lib.rs`
-owns the ABI.
+`pdf-table` is the reference implementation: `src/pdf.rs` parses PDFs, decrypts
+standard-security dictionaries, and places image XObjects, `src/security.rs`
+handles RC4 and AES, `src/image.rs` decodes JPEG/CCITT/raw/LZW scans, `src/ocr.rs`
+reads image-only pages with embedded glyph templates, `src/table.rs` reconstructs
+positioned and vector-ruled tables, and `src/lib.rs` owns the ABI.
 
 ### Flows
 
-A flow is an ordered list of steps. A step runs a child powerup or a command. Later
-steps can read earlier output through `steps.<id>.*`.
+A flow is a list of steps. A step runs a child powerup or a command. By default each
+step depends on the previous one, so existing flows stay sequential. Declare `needs` to
+make independent steps run concurrently; later steps read earlier output through
+`steps.<id>.*`.
 
 ```yaml
 name: greeting-flow
@@ -582,6 +719,7 @@ flow:
 | `timeout_seconds` | — | 1 to 86400; applies to a command step |
 | `cwd` | — | `inherit` or `powerup`; applies to a command step |
 | `when` | — | Skip the step when the condition is false |
+| `needs` | — | Earlier step IDs that must finish first; `[]` means no dependencies |
 | `retry` | — | Retry a failed command or child powerup; see below |
 | `continue_on_error` | — | Run later steps after a failure; the flow still reports failure |
 
@@ -628,16 +766,48 @@ Retries apply to command and child powerup steps, and the final attempt is what
 `powerup run` reports. The attempt count is available as `steps.<id>.attempts`
 and in `--json` / MCP results as `attempts`.
 
-Flow execution is sequential and visible:
+Flow execution is visible and sequential by default:
 
 - each step captures stdout and stderr;
 - a non-zero step is retried according to `retry`, then stops the flow unless
   `continue_on_error: true`;
 - the flow's exit code is the last non-zero step code, or `1` for a setup error;
-- `flow.output` is rendered after the last step; when omitted, the last step's stdout
+- `flow.output` is rendered after the final step; when omitted, the last step's stdout
   is returned;
 - nested flows are allowed up to 32 levels, which stops accidental cycles;
 - `powerup test` runs flows with the same assertions as commands.
+
+#### Dependency-aware steps
+
+`needs` turns a flow into a small DAG without changing the default:
+
+```yaml
+flow:
+  steps:
+    - id: lint
+      needs: []
+      command: "echo lint-ok"
+    - id: test
+      needs: []
+      command: "echo test-ok"
+    - id: report
+      needs: [lint, test]
+      command: "echo {{steps.lint.stdout}}/{{steps.test.stdout}}"
+  output: "{{steps.report.stdout}}"
+```
+
+| Declaration | Meaning |
+| --- | --- |
+| omitted | Depend on the previous step; keep sequential semantics |
+| `needs: []` | No dependencies; start as soon as the flow starts |
+| `needs: [a, b]` | Wait for both named earlier steps |
+
+Every dependency must name an earlier step, so a step can safely read
+`steps.<id>.*`. Independent steps run concurrently with the Tokio runtime. A
+dependency that fails blocks its dependents; the dependent is reported as skipped
+with an explanatory error, and the flow keeps the original non-zero exit code. Set
+`continue_on_error: true` on the failed step to let its dependents run anyway.
+`powerup plan` and `powerup show` display explicit dependencies.
 
 ### `POWERUP.md`
 
@@ -679,6 +849,8 @@ files, invalid YAML and invalid frontmatter are **errors**.
 - `wasm.artifact` is a relative `.wasm` file that exists and starts with the Wasm magic;
 - `wasm.source` is a relative `.rs` file when declared;
 - flow and skill powerups do not define `run.command` or `wasm`;
+- every powerup under a skill's `tools/` directory validates recursively, and tools
+  cannot themselves be skills;
 - `flow.steps` is present for flow powerups, has unique ids, and every step declares
   exactly one of `command` or `powerup`;
 - flow templates reference only inputs and previous step outputs;
@@ -739,7 +911,14 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 | `powerup new <name> [--skill\|--flow\|--wasm] [--category <category>]` | Create `./<name>` with a manifest, `POWERUP.md`, and a passing test; `--wasm` also writes and builds a Rust guest |
 | `powerup list [--category <c>] [--tag <t>] [--kind <k>]` | List local and installed powerups with health warnings |
 | `powerup catalog [path] [--output <file>] [--markdown]` | Validate and index a catalog tree, detecting duplicate names |
-| `powerup show <name>` | Show metadata, inputs, command or flow steps, and `POWERUP.md` |
+| `powerup show <name>` | Show metadata, inputs, command or flow steps, internal skill tools, and `POWERUP.md` |
+| `powerup tool list <skill>` | List the executable tools owned by a skill |
+| `powerup tool show <skill> <tool>` | Show one internal tool's manifest and documentation |
+| `powerup tool run <skill> <tool> [--input key=value] [--sandbox]` | Run one internal tool and propagate its exit code |
+| `powerup tool new <skill> <tool> [--description <text>] [--command <template>] [--input NAME:TYPE[:required]] [--force]` | Create a command tool under the skill's `tools/` directory |
+| `powerup blueprint list [--category <c>] [--tag <t>] [--level <l>]` | List built-in deep blueprints with their shape, level, files and inputs |
+| `powerup blueprint show <id>` | Show a blueprint's inputs, files, next steps and build command |
+| `powerup blueprint create <id> <name> [--output <dir>] [--set KEY=VALUE] [--description <text>] [--author <name>] [--category <c>] [--force]` | Render a skill or suite, validate every generated powerup, and write it to disk |
 | `powerup validate [path]` | Validate a powerup directory or `powerup.yaml` |
 | `powerup build <path\|name>` | Compile `wasm.source` to `wasm.artifact` with Cargo |
 | `powerup test [path\|name]` | Run declarative `tests/*.yaml` scenarios |
@@ -788,9 +967,9 @@ command works in CI. `--dot` emits Graphviz; `--json` returns the graph object.
 
 ### JSON output
 
-`--json` works with `new`, `list`, `show`, `plan`, `graph`, `run`, `validate`, `build`,
-`test`, `pack`, `install`, `verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep
-their usual meaning.
+`--json` works with `new`, `list`, `show`, `tool`, `plan`, `graph`, `run`, `validate`,
+`build`, `test`, `pack`, `install`, `verify`, `search`, `key`, `sign`, `integrate` and
+`doctor`. Exit codes keep their usual meaning.
 
 ```json
 {
@@ -834,14 +1013,16 @@ bridge between a powerup catalog and an agent.
 
 | Surface | What it provides |
 | --- | --- |
-| `tools/list` | The `powerup` management tool plus one tool per powerup |
-| `tools/call` | Management actions `list`, `show`, `plan`, `run`, `test`, `validate`, `verify`, or a direct per-powerup call |
+| `tools/list` | The `powerup` management tool, one tool per powerup, and one namespaced tool per skill tool (`<skill>__<tool>`) |
+| `tools/call` | Management actions `list`, `show`, `plan`, `run`, `test`, `validate`, `verify`, `list-tools`, `show-tool`, `run-tool`, `create-tool`, `list-blueprints`, `show-blueprint`, `create-blueprint`, or a direct per-powerup/skill-tool call |
 | `resources/list`, `resources/read` | Every `POWERUP.md` as `powerup://<name>/POWERUP.md` |
 | `prompts/list`, `prompts/get` | Every powerup as a prompt, with an optional `task` argument |
 
 Per-powerup tool schemas are generated from `powerup.yaml`: input names, types, defaults,
 choices and `required` all become JSON Schema. An executable powerup's tool runs its
-command; a flow's tool runs its steps; a skill powerup's tool returns its instructions.
+command; a flow's tool runs its steps; a skill powerup's tool returns its instructions
+and exposes its internal tools. A skill tool runs exactly like the powerup it contains,
+with `skill` and `tool` added to the JSON result.
 
 ### Client configuration
 
@@ -872,6 +1053,18 @@ unrelated servers in `.mcp.json`. Replacing an existing `powerup` entry requires
 
 ```json
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"hello-powerup","arguments":{"who":"Rust"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"create-tool","skill":"skill-toolbox","tool":"lookup","description":"Look up a term","command":"echo {{query}}","toolInputs":[{"name":"query","type":"string","required":true}]}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"skill-toolbox__lookup","arguments":{"query":"rust"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"powerup","arguments":{"action":"create-blueprint","blueprint":"research-desk","name":"team-research","set":{"depth":"exhaustive"}}}}
 ```
 
 The result is a normal MCP tool result whose text is pretty-printed JSON. Execution
@@ -958,6 +1151,8 @@ Every directory under [`examples/`](examples/) is a complete, validated powerup.
 | --- | --- | --- | --- |
 | [`hello-powerup`](examples/hello-powerup) | executable | One input, one command template, live output | `powerup run examples/hello-powerup --input who=Rust` |
 | [`greeting-flow`](examples/greeting-flow) | flow | Child powerup, captured state, conditional step, combined output | `powerup run examples/greeting-flow --input who=Rust --input signature=Powerup` |
+| [`parallel-flow`](examples/parallel-flow) | flow | Independent steps with `needs`, then a join step | `powerup run examples/parallel-flow` |
+| [`skill-toolbox`](examples/skill-toolbox) | skill | Internal command and flow tools, exposed over MCP | `powerup tool run examples/skill-toolbox lookup --input query=rust` |
 | [`sandboxed-hello`](examples/sandboxed-hello) | executable | Landlock + seccomp permissions | `powerup run examples/sandboxed-hello` |
 | [`code-review`](examples/code-review) | skill | Instructions, `scripts/` and `references/` | `powerup show examples/code-review` |
 | [`writing-review`](examples/writing-review) | skill | Editing workflow with an output contract | `powerup show examples/writing-review` |
@@ -966,8 +1161,9 @@ Every directory under [`examples/`](examples/) is a complete, validated powerup.
 | [`wowdgits`](examples/wowdgits) | skill | Widget and design-kit library over MCP | `powerup show examples/wowdgits` |
 | [`pdf-table`](powerups/data/pdf-table) | executable | Offline fixtures and declarative tests | `powerup test powerups/data/pdf-table` |
 
-Skills do not run a command. Load them through an MCP prompt or resource, or export them
-into an Agent Skills directory:
+Skills do not run a command themselves. Load them through an MCP prompt or resource,
+call their tools with `powerup tool`, or export them (including `tools/`) into an Agent
+Skills directory:
 
 ```sh
 powerup export skill examples/code-review --output ./code-review-skill
@@ -1139,6 +1335,7 @@ powerup/
 ├── examples/
 │   ├── hello-powerup/     # executable
 │   ├── greeting-flow/     # flow with a child powerup
+│   ├── parallel-flow/     # dependency-aware flow with concurrent steps
 │   ├── sandboxed-hello/   # Linux sandbox example
 │   └── ...                # skills and integrations
 ├── assets/

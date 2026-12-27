@@ -1,0 +1,40 @@
+schema: 1
+id: capability-demo
+version: 0.1.0
+domain: engineering-foundations
+title: Capability Demo
+description: Prove tool execution, handoff, resume and evidence.
+maturity: experimental
+tags: [demo, runtime]
+inputs:
+  - name: task
+    type: string
+    required: true
+outputs:
+  - name: change
+    type: artifact
+    required: true
+environment: [git, echo]
+permissions:
+  filesystem: workspace
+  network: false
+  commands: [echo]
+quality:
+  rubric: rubric.md
+  min_score: 80
+  required_evidence: [record, implement]
+workflow:
+  steps:
+    - id: record
+      description: Record the requested task.
+      tool: record
+      inputs:
+        note: "{{task}}"
+    - id: implement
+      mode: agent
+      handoff: implementation
+      needs: [record]
+evals:
+  - id: awaiting-agent
+    workspace: evals/awaiting-agent
+    expect: awaiting-agent

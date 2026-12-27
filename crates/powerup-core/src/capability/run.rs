@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::capability::model::CapabilityManifest;
 use crate::capability::store::LoadedCapability;
 use crate::error::{Error, Result};
+use crate::model::value_to_string;
 use crate::runner::{InputValues, RunOptions, run_powerup};
 use crate::template::render_value;
 
@@ -149,6 +150,7 @@ pub fn create_run(
         evidence_path: run_dir.join("evidence.json"),
         patch_path: run_dir.join("change.patch"),
     };
+    let inputs = resolve_capability_inputs(capability, &options.inputs)?;
     let now = now_secs()?;
     let state = RunState {
         run_id,
@@ -161,7 +163,7 @@ pub fn create_run(
         status: RunStatus::Created,
         created_at: now,
         updated_at: now,
-        inputs: options.inputs,
+        inputs,
         steps: initial_steps(capability.manifest()),
     };
     save_state(&paths, &state)?;
@@ -620,10 +622,9 @@ fn finalize_run(
         .steps
         .iter()
         .any(|step| step.status != StepStatus::Succeeded)
+        && state.status != RunStatus::Failed
     {
-        if state.status != RunStatus::Failed {
-            state.status = RunStatus::Failed;
-        }
+        state.status = RunStatus::Failed;
     }
     crate::capability::evidence::write_change_patch(paths, &paths.worktree)?;
     let evidence = crate::capability::evidence::build_evidence(capability, paths, state)?;
@@ -637,4 +638,50 @@ fn finalize_run(
     state.updated_at = now_secs()?;
     save_state(paths, state)?;
     Ok(Some(paths.evidence_path.clone()))
+}
+
+fn resolve_capability_inputs(
+    capability: &LoadedCapability,
+    provided: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
+    let specs = &capability.manifest().inputs;
+    let accepted = specs
+        .iter()
+        .map(|input| input.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    for name in provided.keys() {
+        if !specs.iter().any(|input| input.name == *name) {
+            return Err(Error::UnknownInput {
+                powerup: capability.id().to_owned(),
+                name: name.clone(),
+                accepted: accepted.clone(),
+            });
+        }
+    }
+    let mut resolved = BTreeMap::new();
+    for input in specs {
+        if let Some(raw) = provided.get(&input.name) {
+            let value = input
+                .normalize_raw(raw)
+                .map_err(|message| Error::InvalidInput {
+                    name: input.name.clone(),
+                    message,
+                })?;
+            resolved.insert(input.name.clone(), value);
+        } else if let Some(default) = &input.default {
+            let value =
+                value_to_string(input.kind, default).map_err(|message| Error::InvalidInput {
+                    name: input.name.clone(),
+                    message,
+                })?;
+            resolved.insert(input.name.clone(), value);
+        } else if input.required {
+            return Err(Error::MissingInput {
+                powerup: capability.id().to_owned(),
+                name: input.name.clone(),
+            });
+        }
+    }
+    Ok(resolved)
 }

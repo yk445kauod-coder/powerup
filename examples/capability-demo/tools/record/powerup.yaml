@@ -1,0 +1,10 @@
+name: record
+version: 0.1.0
+description: Record a note.
+kind: executable
+inputs:
+  - name: note
+    type: string
+    required: true
+run:
+  command: "echo recorded {{note}}"

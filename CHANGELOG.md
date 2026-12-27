@@ -4,10 +4,98 @@ All notable changes to Powerup are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.18.0] - 2026-12-25
 
 ### Added
 
+- Capability runtime foundation: `capability.yaml`, recursive tool validation,
+  local discovery under `./capabilities` and `~/.powerup/capabilities`, isolated
+  git worktrees, agent/human handoffs, resumable `run.json` state, change
+  patches and an evidence gate.
+- `powerup capability list`, `show`, `validate`, `run` and `resume` with human
+  and `--json` output.
+- MCP actions `list-capabilities`, `show-capability`, `validate-capability`,
+  `run-capability` and `resume-capability`.
+- `examples/capability-demo` proves tool execution, handoff, resume and evidence.
+
+## [0.17.0] - 2026-12-25
+
+### Added
+
+- Six built-in **deep blueprints** for complete skills and suites:
+  `research-desk`, `code-review-command`, `agent-toolsmith`,
+  `content-foundry`, `security-sweep` and `release-conductor`.
+- `powerup blueprint list`, `powerup blueprint show` and
+  `powerup blueprint create` with human and `--json` output. `create` accepts
+  typed `--set KEY=VALUE` values, `--output`, `--description`, `--author`,
+  `--category` and `--force`.
+- The blueprint builder renders into a hidden staging directory, validates every
+  generated manifest recursively (including skill tools), rejects unsafe
+  template paths, refuses to overwrite without `--force`, and keeps a backup
+  while replacing a destination.
+- MCP actions `list-blueprints`, `show-blueprint` and `create-blueprint`, with
+  generated JSON payloads for blueprint inputs, files and build results.
+- `release-conductor` demonstrates a multi-powerup suite: a conductor skill with
+  internal changelog and checklist tools, a standalone release gate flow, and a
+  ready-made `.mcp.json`.
+
+### Changed
+
+- README documents the blueprint catalog, builder guarantees, suite workflow and
+  MCP actions, and the CLI reference includes the new commands.
+
+## [0.16.0] - 2026-12-25
+
+### Added
+
+- Skills can carry executable **internal tools** under their `tools/` directory.
+  Each tool is a normal powerup (command, flow, or Wasm) with its own
+  `powerup.yaml`, `POWERUP.md`, inputs and tests. Tools are packed, installed and
+  exported with their owning skill, and are validated recursively by
+  `powerup validate`.
+- MCP exposes every skill tool as `<skill>__<tool>`, with a generated JSON Schema.
+  `prompts/get` now lists the skill's tools and their inputs, and tool results
+  include `skill` and `tool` fields.
+- The `powerup` management tool gained `list-tools`, `show-tool`, `run-tool` and `create-tool`
+  actions. `create-tool` authors a validated command tool inside a skill and
+  `run-tool` calls it immediately, so an agent can extend its own toolbelt without
+  restarting the MCP server.
+- New CLI commands `powerup tool list`, `powerup tool show`, `powerup tool run` and
+  `powerup tool new`, with human and `--json` output.
+- New `examples/skill-toolbox` example with a command tool, a flow tool and a
+  declarative test, plus README documentation for the internal tool workflow.
+
+### Changed
+
+- `powerup show` includes a skill's internal tools and reports broken tool
+  directories without hiding the skill.
+- Skill export preserves `tools/` alongside `scripts/`, `references/` and
+  `assets/`.
+
+## [0.15.0] - 2026-12-25
+
+### Added
+
+- Flow steps accept an optional `needs` list. Omitted `needs` keeps the previous
+  sequential dependency; `needs: []` starts an independent step immediately and
+  `needs: [a, b]` waits for named earlier steps. Independent steps now execute
+  concurrently, while flow results stay in declaration order.
+- A failed dependency blocks its dependents with a clear skipped result and the
+  original exit code; `continue_on_error: true` allows dependents to run. The
+  new dependency rules are validated for unknown, self, duplicate and forward
+  references.
+- `powerup plan`, `powerup show`, JSON plan output and the MCP `plan` action
+  expose explicit `needs` declarations. A new `examples/parallel-flow` example and
+  regression tests cover concurrent execution, transitive dependencies, joins,
+  blocked dependents and validation failures.
+- `pdf-table` 0.5.0 embeds an offline OCR engine for image-only scans. It
+  decodes placed image XObjects, binarizes with Otsu, estimates and corrects
+  skew, segments glyphs with connected components, groups lines and words, and
+  classifies six DejaVu font families from compact embedded templates. OCR word
+  boxes and detected rules feed the same row/column reconstruction as text PDFs.
+- Image XObjects now decode JPEG, CCITT Group 3/4 fax, LZW, raw gray/RGB/CMYK,
+  indexed, and image-mask samples; unsupported JPX/JBIG2 data fails with a clear
+  page-level error.
 - `pdf-table` 0.4.0 reads password-protected PDFs with the PDF Standard Security
   Handler: RC4 40/128-bit, AES-128, and AES-256 revisions 5 and 6, with user or
   owner passwords. Strings, object streams, and page streams are decrypted
@@ -15,9 +103,9 @@ All notable changes to Powerup are documented here. The format follows
 - Vector-ruled tables are now first-class: path operators and the current
   transformation matrix are tracked, vertical rules become column boundaries,
   and cell text remains the source of values.
-- Searchable scanned PDFs are covered by regression fixtures and tests. Pages
-  that are image-only scans without an OCR text layer are detected and reported
-  with an actionable error instead of an empty table.
+- Searchable scanned PDFs are covered by regression fixtures and tests.
+  Image-only RGB, JPEG, and rotated scans are covered by OCR regression fixtures;
+  unreadable scans and explicitly disabled OCR still report actionable errors.
 
 ### Changed
 

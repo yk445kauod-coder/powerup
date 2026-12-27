@@ -171,7 +171,12 @@ async fn ping_and_tools_list_work() {
             "create-tool",
             "list-blueprints",
             "show-blueprint",
-            "create-blueprint"
+            "create-blueprint",
+            "list-capabilities",
+            "show-capability",
+            "validate-capability",
+            "run-capability",
+            "resume-capability"
         ])
     );
 }
