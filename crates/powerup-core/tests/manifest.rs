@@ -70,7 +70,7 @@ fn rejects_missing_run_section_for_an_executable() {
     assert!(
         issues
             .iter()
-            .any(|issue| issue.message.contains("run.command is required")),
+            .any(|issue| issue.message.contains("needs run.command")),
         "{issues:?}"
     );
 }

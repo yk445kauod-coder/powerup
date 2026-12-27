@@ -138,8 +138,14 @@ pub enum Error {
     #[error("the powerup command is empty")]
     EmptyCommand,
 
-    #[error("powerup `{name}` is instruction-only; it has no run.command to execute")]
+    #[error("powerup `{name}` is instruction-only; add run.command, a flow, or wasm")]
     NotExecutable { name: String },
+
+    #[error("cannot load WebAssembly `{path}`: {message}")]
+    Wasm { path: PathBuf, message: String },
+
+    #[error("WebAssembly powerup `{name}` failed: {message}")]
+    WasmRun { name: String, message: String },
 
     #[error("invalid flow: {message}")]
     Flow { message: String },

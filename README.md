@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml"><img src="https://github.com/yk445kauod-coder/powerup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.13.0-F46623?style=flat-square" alt="Version 0.13.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.0-F46623?style=flat-square" alt="Version 0.14.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F46623?style=flat-square" alt="License: MIT"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-F46623?style=flat-square" alt="Prebuilt binaries for Linux, macOS and Windows"></a>
   <a href="#mcp-server"><img src="https://img.shields.io/badge/MCP-stdio-F46623?style=flat-square" alt="MCP over stdio"></a>
@@ -35,7 +35,7 @@
 > Validate it, plan it, run it, compose it, sign it, and serve it over MCP.
 
 > [!TIP]
-> **New in 0.13.0:** `pdf-table` now reads compressed PDFs and object streams without external packages, `powerup test --all` is a catalog quality gate, and `path` inputs resolve from the caller's directory. [See the PDF powerup →](powerups/data/pdf-table)
+> **New in 0.14.0:** Rust powerups can now run as sandboxed WebAssembly guests. `powerup build` compiles the guest, `powerup run` executes it with no host imports, and `pdf-table` ships as Rust instead of Python. [See the PDF powerup →](powerups/data/pdf-table)
 
 ## Contents
 
@@ -93,7 +93,7 @@ CLI command, an agent tool, a reviewable source file, and a signed distributable
 | **Distribution** | `.powerup.tar.gz` + `.sha256` + optional `.sig` |
 | **Sandbox** | opt-in Linux Landlock + seccomp |
 | **Catalog** | 77 reusable powerups across 19 categories |
-| **Workspace** | 0.13.0 · 296 tests passing · Rust 2024 · MIT |
+| **Workspace** | 0.14.0 · 300 tests passing · Rust 2024 · MIT |
 
 ### See it work
 
@@ -122,7 +122,7 @@ the signature step when it was empty, and rendered one final output.
 </p>
 
 <p align="center">
-  <sub><b>19-second real CLI session with sound.</b> <a href="assets/demo/powerup-demo.mp4">Watch the MP4 with audio</a> · <a href="demo/README.md">rebuild the capture</a></sub>
+  <sub><b>19-second real CLI session with sound.</b> <a href="assets/demo/powerup-demo.mp4">Watch the MP4 with audio</a> · <a href="demo/README.md">capture notes</a></sub>
 </p>
 
 Every frame comes from the checked-in examples and the actual `powerup` binary.
@@ -141,9 +141,8 @@ a 3D render or a hand-written output card.
   <sub><b>Plan</b> before execution · <b>Run + test</b> the real contract · <b>Graph</b> the composition.</sub>
 </p>
 
-`demo/make_demo.py` captures the output, renders the screenshots, synthesizes the
-soundtrack and encodes the MP4 and GIF. See [`demo/README.md`](demo/README.md) for
-the commands and dependencies.
+The checked-in capture shows the real CLI output. See
+[`demo/README.md`](demo/README.md) for the commands used and the asset list.
 
 ---
 
@@ -331,13 +330,14 @@ read every `POWERUP.md` as a resource, and load every powerup as a prompt.
 
 | Kind | What you write | What it does | Best for |
 | --- | --- | --- | --- |
-| **Executable** | `run.command` | Runs one command template with typed inputs | Wrappers, scripts, CLI tools, automation |
+| **Executable** | `run.command` or `wasm.artifact` + `wasm.source` | Runs one command template or a Rust/WebAssembly guest with typed inputs | Wrappers, scripts, portable Rust logic, automation |
 | **Flow** | `flow.steps` | Runs ordered commands and powerups, captures state, evaluates conditions | Pipelines, orchestration, multi-step recipes |
 | **Skill** | `POWERUP.md` + optional `scripts/`, `references/`, `assets/` | Returns instructions to an agent; executes nothing by itself | Playbooks, reviews, writing workflows, domain knowledge |
 
 ### Choose a kind
 
 - Need to run a process? Use **executable**.
+- Need portable Rust logic with no shell or Python? Use an **executable** with a Wasm guest; see [Rust and WebAssembly](#rust-and-webassembly).
 - Need to run several things in order, pass output forward, or skip a step? Use **flow**.
 - Need to teach an agent a workflow, with no command to execute? Use **skill**.
 
@@ -352,6 +352,9 @@ skill; MCP returns its instructions so the agent can decide what to do.
 my-powerup/
 ├── POWERUP.md       # required: human + agent documentation, H1 = powerup name
 ├── powerup.yaml     # required: machine-readable manifest
+├── Cargo.toml       # optional: Rust guest for a Wasm executable
+├── src/lib.rs       # optional: Wasm guest source
+├── guest.wasm       # optional: checked-in Wasm artifact
 ├── scripts/         # optional: helpers a skill may call
 ├── references/      # optional: checklists and durable notes
 ├── assets/          # optional: templates and fixtures
@@ -395,7 +398,9 @@ Every executed powerup receives:
 | `POWERUP_INPUT_<NAME>` | Each resolved input, uppercased with `-` → `_` |
 | `run.env` keys | Each value rendered from declared inputs |
 
-`POWERUP_*` names are reserved. `run.env` cannot override them.
+`POWERUP_*` names are reserved. `run.env` cannot override them. A Wasm guest
+does not receive environment variables or a filesystem; it receives the manifest
+name, resolved inputs and path file contents in the JSON request instead.
 
 ---
 
@@ -436,6 +441,7 @@ run:
 | `inputs` | — | Typed input declarations |
 | `kind` | — | `executable` (default), `flow` or `skill` |
 | `run` | executable | Command template plus optional env, timeout and cwd |
+| `wasm` | executable | `artifact`, optional `source`, and optional `timeout_seconds` |
 | `flow` | flow | Ordered steps and an optional output template |
 | `sandbox` | — | `true` enforces `permissions` on supported platforms |
 | `permissions` | sandbox | Network, file and executable allowlists |
@@ -486,6 +492,55 @@ such as `echo` still work.
 
 `powerup run` streams stdout and stderr, returns the child's exit code, and reports a
 signal or timeout as an error.
+
+### Rust and WebAssembly
+
+An executable powerup can be a Rust guest instead of a shell command. The guest is
+compiled to `wasm32-unknown-unknown` and executed by the built-in `wasmi` runtime.
+It imports no host functions, so it cannot open files, use the network, or spawn
+processes. Declare a `path` input and the host reads that file for the guest.
+
+```yaml
+name: pdf-table
+version: 0.3.0
+description: Extract a table from a PDF
+inputs:
+  - name: pdf
+    type: path
+    required: true
+wasm:
+  artifact: pdf_table.wasm
+  source: src/lib.rs
+  timeout_seconds: 60
+kind: executable
+```
+
+| Field | Required | Rules |
+| --- | :---: | --- |
+| `wasm.artifact` | ✅ | Relative `.wasm` path inside the powerup |
+| `wasm.source` | — | Relative `.rs` path that produced the artifact |
+| `wasm.timeout_seconds` | — | Integer from 1 to 86400; default is no timeout |
+
+`powerup new <name> --wasm` scaffolds `Cargo.toml`, `src/lib.rs`, a manifest and
+a passing test, then builds the artifact for you. `powerup build <path|name>` runs
+Cargo for `wasm.source` and copies the result to `wasm.artifact`. Users who
+install a powerup do not need a Rust toolchain; the checked-in `.wasm` is enough.
+
+Guest ABI:
+
+```text
+powerup_alloc(len) -> ptr
+powerup_run(ptr, len) -> exit_code
+powerup_output_ptr() -> ptr
+powerup_output_len() -> len
+```
+
+The host writes a JSON request to guest memory. Path inputs appear as base64 in
+`files`, with failures in `file_errors`. The guest writes a JSON response with
+`stdout`, `stderr`, and `exit_code`. A non-zero exit code is propagated.
+
+`pdf-table` is the reference implementation: `src/pdf.rs` parses PDFs,
+`src/table.rs` reconstructs positioned tables, and `src/lib.rs` owns the ABI.
 
 ### Flows
 
@@ -618,8 +673,10 @@ files, invalid YAML and invalid frontmatter are **errors**.
 - name, version, description, category and tags follow the rules;
 - input names are unique and defaults/choices match their types;
 - required inputs do not declare defaults;
-- `run.command` is present for executable powerups and uses only declared inputs;
-- flow and skill powerups do not define `run.command`;
+- an executable declares exactly one of `run.command` or `wasm.artifact`;
+- `wasm.artifact` is a relative `.wasm` file that exists and starts with the Wasm magic;
+- `wasm.source` is a relative `.rs` file when declared;
+- flow and skill powerups do not define `run.command` or `wasm`;
 - `flow.steps` is present for flow powerups, has unique ids, and every step declares
   exactly one of `command` or `powerup`;
 - flow templates reference only inputs and previous step outputs;
@@ -677,11 +734,12 @@ Global options: `-v`/`--verbose` (repeat for debug and trace), `--no-color`, and
 
 | Command | What it does |
 | --- | --- |
-| `powerup new <name> [--skill\|--flow] [--category <category>]` | Create `./<name>` with a manifest, `POWERUP.md`, and a passing test for executable and flow powerups |
+| `powerup new <name> [--skill\|--flow\|--wasm] [--category <category>]` | Create `./<name>` with a manifest, `POWERUP.md`, and a passing test; `--wasm` also writes and builds a Rust guest |
 | `powerup list [--category <c>] [--tag <t>] [--kind <k>]` | List local and installed powerups with health warnings |
 | `powerup catalog [path] [--output <file>] [--markdown]` | Validate and index a catalog tree, detecting duplicate names |
 | `powerup show <name>` | Show metadata, inputs, command or flow steps, and `POWERUP.md` |
 | `powerup validate [path]` | Validate a powerup directory or `powerup.yaml` |
+| `powerup build <path\|name>` | Compile `wasm.source` to `wasm.artifact` with Cargo |
 | `powerup test [path\|name]` | Run declarative `tests/*.yaml` scenarios |
 | `powerup test --all [catalog]` | Run every executable suite and fail when an executable has no tests |
 
@@ -728,8 +786,8 @@ command works in CI. `--dot` emits Graphviz; `--json` returns the graph object.
 
 ### JSON output
 
-`--json` works with `new`, `list`, `show`, `plan`, `graph`, `run`, `validate`, `test`, `pack`,
-`install`, `verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep
+`--json` works with `new`, `list`, `show`, `plan`, `graph`, `run`, `validate`, `build`,
+`test`, `pack`, `install`, `verify`, `search`, `key`, `sign`, `integrate` and `doctor`. Exit codes keep
 their usual meaning.
 
 ```json
@@ -1085,8 +1143,7 @@ powerup/
 │   ├── logo.jpg
 │   ├── logo.svg
 │   └── demo/              # real CLI screenshots, GIF and MP4
-├── demo/
-│   └── make_demo.py       # captures the binary, renders stills, MP4 and GIF
+├── demo/                  # capture notes and checked-in media assets
 ├── scripts/
 │   ├── install.sh         # Linux/macOS binary installer
 │   └── install.ps1        # Windows binary installer

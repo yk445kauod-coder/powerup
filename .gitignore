@@ -1,13 +1,8 @@
 /target
+target/
+.powerup-target/
 **/*.rs.bk
 .DS_Store
 
 # Agent workspace memory
 .openhands/
-
-# Python helper caches
-__pycache__/
-*.pyc
-
-# Blender backup files
-*.blend1

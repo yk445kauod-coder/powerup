@@ -1,6 +1,6 @@
 name: pdf-table
-version: 0.2.0
-description: Extract a positioned text table from compressed or object-stream PDF pages without external PDF packages.
+version: 0.3.0
+description: Extract a positioned text table from compressed or object-stream PDF pages using Rust compiled to WebAssembly.
 author: Powerup Library
 category: data
 tags:
@@ -8,6 +8,8 @@ tags:
   - tables
   - extraction
   - data
+  - wasm
+  - rust
 inputs:
   - name: pdf
     type: path
@@ -24,8 +26,8 @@ inputs:
     type: integer
     default: 1
     description: 1-based page number; use 0 for every page.
-run:
-  command: 'python3 scripts/pdf_table.py "{{pdf}}" --format {{format}} --page {{page}}'
-  cwd: powerup
+wasm:
+  artifact: pdf_table.wasm
+  source: src/lib.rs
   timeout_seconds: 60
 kind: executable

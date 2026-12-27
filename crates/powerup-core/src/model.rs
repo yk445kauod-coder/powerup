@@ -36,6 +36,9 @@ pub struct Manifest {
     /// A multi-step workflow. Only valid with `kind: flow`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<FlowSpec>,
+    /// A Rust implementation compiled to WebAssembly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wasm: Option<WasmSpec>,
     #[serde(default, skip_serializing_if = "PowerupKind::is_default")]
     pub kind: PowerupKind,
     /// Opt in to capability-gated execution.
@@ -80,9 +83,9 @@ impl Manifest {
         self.run.as_ref().map(|run| run.command.as_str())
     }
 
-    /// Returns whether the powerup can be executed, including flows.
+    /// Returns whether the powerup can be executed, including flows and Wasm.
     pub fn is_executable(&self) -> bool {
-        self.run.is_some() || self.flow.is_some()
+        self.run.is_some() || self.flow.is_some() || self.wasm.is_some()
     }
 
     pub fn is_skill(&self) -> bool {
@@ -92,6 +95,21 @@ impl Manifest {
     pub fn is_flow(&self) -> bool {
         self.kind == PowerupKind::Flow
     }
+}
+
+/// A WebAssembly implementation built from Rust source.
+///
+/// The artifact is a `.wasm` file in the powerup directory. The optional source
+/// is the `.rs` file `powerup build` compiles; keeping it in the package makes
+/// the capability auditable without requiring a registry download.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasmSpec {
+    pub artifact: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
 }
 
 /// How a powerup is consumed.

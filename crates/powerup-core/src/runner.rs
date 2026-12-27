@@ -114,29 +114,63 @@ pub(crate) fn absolute_path(path: &Path) -> PathBuf {
 #[derive(Debug, Clone)]
 pub struct RunOutcome {
     pub command: Vec<String>,
-    pub status: ExitStatus,
+    /// Present for a native child process.
+    pub status: Option<ExitStatus>,
+    /// Present for a WebAssembly guest, which has no OS process status.
+    pub code: Option<i32>,
     pub stdout: Option<String>,
     pub stderr: Option<String>,
 }
 
 impl RunOutcome {
+    pub fn native(
+        command: Vec<String>,
+        status: ExitStatus,
+        stdout: Option<String>,
+        stderr: Option<String>,
+    ) -> Self {
+        Self {
+            command,
+            code: status.code(),
+            status: Some(status),
+            stdout,
+            stderr,
+        }
+    }
+
+    pub fn wasm(
+        command: Vec<String>,
+        code: i32,
+        stdout: Option<String>,
+        stderr: Option<String>,
+    ) -> Self {
+        Self {
+            command,
+            status: None,
+            code: Some(code),
+            stdout,
+            stderr,
+        }
+    }
+
     pub fn success(&self) -> bool {
-        self.status.success()
+        self.exit_code() == Some(0)
     }
 
     pub fn exit_code(&self) -> Option<i32> {
-        self.status.code()
+        self.code
+            .or_else(|| self.status.and_then(|status| status.code()))
     }
 
     /// Exit code, mapping a signal termination to 1.
     pub fn code_or_1(&self) -> i32 {
-        self.status.code().unwrap_or(1)
+        self.exit_code().unwrap_or(1)
     }
 
     #[cfg(unix)]
     pub fn signal(&self) -> Option<i32> {
         use std::os::unix::process::ExitStatusExt;
-        self.status.signal()
+        self.status.and_then(|status| status.signal())
     }
 
     #[cfg(not(unix))]
@@ -153,6 +187,9 @@ pub async fn run_powerup(powerup: &LoadedPowerup, options: RunOptions) -> Result
         .map(absolute_path)
         .or_else(|| std::env::current_dir().ok());
     let values = resolve_inputs_at(powerup.manifest(), &options.inputs, base.as_deref())?;
+    if let Some(wasm) = &powerup.manifest().wasm {
+        return crate::wasm::run(powerup, wasm, &values, &options).await;
+    }
     let run = powerup
         .manifest()
         .run
@@ -280,24 +317,19 @@ async fn execute(mut command: Command, capture: bool) -> Result<RunOutcome> {
             .output()
             .await
             .map_err(|source| Error::Spawn { program, source })?;
-        Ok(RunOutcome {
-            command: Vec::new(),
-            status: output.status,
-            stdout: Some(String::from_utf8_lossy(&output.stdout).into_owned()),
-            stderr: Some(String::from_utf8_lossy(&output.stderr).into_owned()),
-        })
+        Ok(RunOutcome::native(
+            Vec::new(),
+            output.status,
+            Some(String::from_utf8_lossy(&output.stdout).into_owned()),
+            Some(String::from_utf8_lossy(&output.stderr).into_owned()),
+        ))
     } else {
         let program = format!("{:?}", command.as_std().get_program());
         let status = command
             .status()
             .await
             .map_err(|source| Error::Spawn { program, source })?;
-        Ok(RunOutcome {
-            command: Vec::new(),
-            status,
-            stdout: None,
-            stderr: None,
-        })
+        Ok(RunOutcome::native(Vec::new(), status, None, None))
     }
 }
 

@@ -1,10 +1,8 @@
-# Powerup demo capture
+# Powerup demo assets
 
-The demo is captured from the real `powerup` binary, not from a mockup. The
-script runs the checked-in examples, records the exact output, renders the
-screenshots, synthesizes a soundtrack and encodes the MP4 and GIF.
-
-## Assets
+The screenshots, GIF and MP4 in `assets/demo/` are captured from the real
+`powerup` binary, never from a mockup. The media is checked in so the README has
+no external build step.
 
 | File | What it shows |
 | --- | --- |
@@ -14,32 +12,21 @@ screenshots, synthesizes a soundtrack and encodes the MP4 and GIF.
 | `assets/demo/demo.gif` | 19-second terminal session, looping silently |
 | `assets/demo/powerup-demo.mp4` | Same session at 1600×900 with AAC audio |
 
-## Regenerate
-
-Build the CLI first, then install the contributor-only Python dependencies:
+## Reproduce the terminal session
 
 ```sh
 cargo build --release -p powerup-cli
-python3 -m pip install pillow numpy imageio-ffmpeg
-python3 demo/make_demo.py --bin target/release/powerup
+target/release/powerup plan examples/greeting-flow
+target/release/powerup run examples/greeting-flow --input who=Rust
+target/release/powerup test examples/hello-powerup
+target/release/powerup graph examples
 ```
 
-`make_demo.py` performs these steps:
+Set `NO_COLOR=1` when comparing output with the checked-in stills.
 
-1. runs `powerup plan`, `powerup run`, `powerup test` and `powerup graph` against
-   `examples/`;
-2. renders the three 1600×900 screenshots with Pillow;
-3. draws 578 frames at 30 fps with typed commands, blinking cursors and line-by-line
-   output;
-4. synthesizes keyboard ticks, line ticks, a completion chime and a low ambient bed;
-5. encodes H.264/AAC MP4 and a 12 fps GIF with a limited palette.
+## Updating the media
 
-Use `--skip-video` when you only need fresh screenshots.
-
-## Notes
-
-- Every command and output line is captured from the binary at render time.
-- The logo is the checked-in `assets/logo.jpg` tile.
-- The MP4 is the version with sound; the GIF is intentionally silent.
-- The capture uses `NO_COLOR=1` so the output stays portable, then applies the
-  Powerup palette to prompt and status lines in the renderer.
+The capture pipeline is intentionally not part of the runtime repository: it
+needs image and video tooling, and a contributor runs it separately when the
+demo changes. Replace the files in `assets/demo/` together so the stills, GIF
+and MP4 show the same commands and output.

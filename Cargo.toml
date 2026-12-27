@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.13.0"
+version = "0.14.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -17,6 +17,7 @@ repository = "https://github.com/yk445kauod-coder/powerup"
 
 [workspace.dependencies]
 anyhow = "1.0"
+base64 = "0.22"
 assert_cmd = "2.0"
 clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
 dirs = "6.0"
@@ -41,6 +42,7 @@ thiserror = "2.0"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "process", "io-util", "io-std", "sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+wasmi = "0.31"
 
 # Shared crate paths
 powerup-core = { path = "crates/powerup-core" }

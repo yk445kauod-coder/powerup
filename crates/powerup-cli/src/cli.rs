@@ -8,6 +8,7 @@ const AFTER_HELP: &str = "Examples:
   powerup new hello-powerup
   powerup new hello-flow --flow
   powerup validate hello-powerup
+  powerup build hello-powerup
   powerup test hello-powerup
   powerup test --all
   powerup plan hello-powerup --input who=Rust
@@ -69,6 +70,10 @@ pub enum Command {
         #[arg(long, conflicts_with = "skill")]
         flow: bool,
 
+        /// Create a Rust guest compiled to WebAssembly
+        #[arg(long, conflicts_with_all = ["skill", "flow"])]
+        wasm: bool,
+
         /// Catalog category such as engineering, security or writing
         #[arg(long)]
         category: Option<String>,
@@ -123,6 +128,12 @@ pub enum Command {
     Validate {
         /// Powerup directory or powerup.yaml path (defaults to .)
         path: Option<PathBuf>,
+    },
+
+    /// Compile a powerup's Rust source to its wasm.artifact
+    Build {
+        /// Powerup directory or name
+        path: String,
     },
 
     /// Run a powerup, streaming its output and returning its exit code

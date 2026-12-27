@@ -821,7 +821,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, run, graph, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 

@@ -6,6 +6,46 @@ All notable changes to Powerup are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-27
+
+### Added
+
+- Rust/WebAssembly executable powerups. A manifest declares `wasm.artifact`,
+  optional `wasm.source` and optional `wasm.timeout_seconds`; `powerup run`
+  executes the guest with the built-in `wasmi` runtime, and `powerup plan`,
+  `powerup validate`, `powerup show`, `powerup pack`, `powerup install` and
+  `powerup test` understand the new execution mode.
+- `powerup new <name> --wasm` scaffolds a Rust guest and builds it immediately,
+  so the generated powerup passes `powerup test` and `powerup run` without a
+  second command.
+- `powerup build <path|name>` compiles `wasm.source` with Cargo for
+  `wasm32-unknown-unknown` and copies the result to `wasm.artifact`. It can build
+  from a source checkout even when the artifact has not been checked in yet.
+- The guest ABI (`powerup_alloc`, `powerup_run`, `powerup_output_ptr`,
+  `powerup_output_len`) and JSON request/response contract are documented in the
+  README. Path inputs arrive as base64 `files`; guest output is captured and
+  non-zero exit codes are propagated.
+- Fuel metering and caller-selected timeouts bound Wasm execution. Guests import
+  no host functions, so they cannot read files, use the network or spawn
+  processes on their own.
+- Wasm integration tests run the checked-in `pdf-table` artifact; manifest tests
+  cover round-tripping, conflicting `run`/`wasm` sections, and unsafe artifact
+  paths.
+
+### Changed
+
+- `pdf-table` 0.3.0 is a Rust guest compiled to WebAssembly. It follows the page
+  tree, expands object streams, decodes Flate/ASCII85/ASCIIHex/RunLength data,
+  applies `/ToUnicode` CMaps, removes page titles, footers, repeated headers and
+  summary rows, keeps the densest table band and preserves CSV quoting for cells
+  that contain commas. The Python implementation is removed.
+- `powerup install` and `powerup pack` skip `target/`, `.powerup-target/` and
+  `.git/`, so a Rust workspace build directory never lands in the user store or
+  a portable archive.
+- Removed the contributor-only Python demo generator. The checked-in screenshots,
+  GIF and MP4 remain, and `demo/README.md` documents how to reproduce the terminal
+  session with the Rust binary.
+
 ## [0.13.0] - 2026-12-27
 
 ### Added
@@ -53,9 +93,9 @@ All notable changes to Powerup are documented here. The format follows
   returns exit code 1 from `--check` when the graph is unhealthy.
 - `--json` output for `powerup graph`, with stable nodes, edges, cycles, missing
   children and catalog problems.
-- A real demo pipeline in `demo/make_demo.py`: captures `plan`, `run`, `test` and
-  `graph` from the binary, renders terminal screenshots, synthesizes a soundtrack
-  and produces a 1600x900 MP4 and GIF.
+- A real demo pipeline captures `plan`, `run`, `test` and `graph` from the
+  binary, renders terminal screenshots, synthesizes a soundtrack and produces a
+  1600x900 MP4 and GIF.
 
 ### Changed
 
@@ -136,8 +176,8 @@ All notable changes to Powerup are documented here. The format follows
   inputs, expected exit code, and stdout/stderr assertions. Failing tests exit
   with code 1 and include a short output excerpt; JSON output is supported.
 - `data/pdf-table`, a self-contained executable powerup that extracts positioned
-  text tables from PDF pages using only the Python standard library, with offline
-  CSV/JSON fixtures and passing declarative tests.
+  text tables from PDF pages, with offline CSV/JSON fixtures and passing
+  declarative tests.
 - `run.cwd: powerup` runs a command from the powerup directory, so portable
   powerups can reference their own scripts and fixtures.
 - `powerup new` scaffolds a passing `tests/hello.yaml` for executable powerups,

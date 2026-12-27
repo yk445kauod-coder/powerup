@@ -103,6 +103,9 @@ fn print_step(step: &PlanStep, indent: usize, printer: Printer, command_label: b
         let label = if command_label { "command: " } else { "" };
         println!("{pad}{label}{template}  {}", printer.dim("(dynamic)"));
     }
+    if let Some(wasm) = &step.wasm {
+        println!("{pad}wasm: {wasm}");
+    }
     if !step.env.is_empty() {
         let values = step
             .env

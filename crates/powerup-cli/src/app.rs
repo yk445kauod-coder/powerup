@@ -20,6 +20,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 | Command::Catalog { .. }
                 | Command::Show { .. }
                 | Command::Validate { .. }
+                | Command::Build { .. }
                 | Command::Test { .. }
                 | Command::Run { .. }
                 | Command::Graph { .. }
@@ -35,7 +36,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
         )
     {
         anyhow::bail!(
-            "--json is supported by new, list, catalog, show, run, graph, plan, validate, test, pack, install, verify, search, key, sign, integrate and doctor"
+            "--json is supported by new, list, catalog, show, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor"
         );
     }
 
@@ -44,8 +45,9 @@ pub async fn run(cli: Cli) -> Result<u8> {
             name,
             skill,
             flow,
+            wasm,
             category,
-        } => commands::new::run(&name, skill, flow, category.as_deref(), printer, json),
+        } => commands::new::run(&name, skill, flow, wasm, category.as_deref(), printer, json),
         Command::List {
             category,
             tag,
@@ -73,6 +75,10 @@ pub async fn run(cli: Cli) -> Result<u8> {
         Command::Validate { path } => {
             let path = path.unwrap_or_else(|| Path::new(".").to_path_buf());
             commands::validate::run(&path, printer, json)
+        }
+        Command::Build { path } => {
+            let store = open_store()?;
+            commands::build::run(&store, &path, printer, json)
         }
         Command::Test { target, all } => {
             let store = open_store()?;

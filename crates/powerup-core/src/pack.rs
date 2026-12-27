@@ -410,7 +410,7 @@ fn collect_entries(root: &Path, relative: &Path, entries: &mut Vec<EntryRecord>)
 
     for child in children {
         let name = child.file_name();
-        if relative.as_os_str().is_empty() && name == ".git" {
+        if matches!(name.to_str(), Some(".git" | "target" | ".powerup-target")) {
             continue;
         }
         let path = child.path();

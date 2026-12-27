@@ -49,6 +49,8 @@ pub struct PlanStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command_template: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub wasm: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub powerup: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub inputs: BTreeMap<String, String>,
@@ -84,6 +86,7 @@ impl PlanStep {
             description: description.into(),
             command: command.args,
             command_template: command.template,
+            wasm: None,
             powerup: None,
             inputs: BTreeMap::new(),
             env,
@@ -94,6 +97,38 @@ impl PlanStep {
             continue_on_error: false,
             child: None,
             dynamic,
+        }
+    }
+}
+
+impl PlanStep {
+    fn wasm(
+        artifact: impl Into<String>,
+        source: &str,
+        timeout_seconds: Option<u64>,
+        description: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: "run".to_owned(),
+            kind: "wasm",
+            description: description.into(),
+            command: None,
+            command_template: None,
+            wasm: Some(if source.is_empty() {
+                artifact.into()
+            } else {
+                format!("{} (source: {source})", artifact.into())
+            }),
+            powerup: None,
+            inputs: BTreeMap::new(),
+            env: BTreeMap::new(),
+            when: None,
+            timeout_seconds,
+            cwd: "powerup".to_owned(),
+            retry: None,
+            continue_on_error: false,
+            child: None,
+            dynamic: false,
         }
     }
 }
@@ -130,9 +165,26 @@ fn plan_powerup_inner(
             powerup.name()
         ))),
         PowerupKind::Executable => {
+            if let Some(wasm) = &manifest.wasm {
+                return Ok(ExecutionPlan {
+                    name: powerup.name().to_owned(),
+                    version: powerup.version().to_owned(),
+                    description: powerup.description().to_owned(),
+                    kind: kind.as_str(),
+                    inputs: values,
+                    steps: vec![PlanStep::wasm(
+                        wasm.artifact.clone(),
+                        &wasm.source,
+                        wasm.timeout_seconds,
+                        manifest.description.clone(),
+                    )],
+                    output: None,
+                    dynamic: false,
+                });
+            }
             let run = manifest.run.as_ref().ok_or_else(|| {
                 plan_error(format!(
-                    "powerup `{}` is executable but has no run.command",
+                    "powerup `{}` is executable but has no run.command or wasm.artifact",
                     powerup.name()
                 ))
             })?;
@@ -220,6 +272,7 @@ fn plan_step(
             description: step.description.clone(),
             command: None,
             command_template: None,
+            wasm: None,
             powerup: Some(target.clone()),
             inputs,
             env: BTreeMap::new(),
@@ -248,6 +301,7 @@ fn plan_step(
         description: step.description.clone(),
         command: command.args,
         command_template: command.template,
+        wasm: None,
         powerup: None,
         inputs: BTreeMap::new(),
         env,

@@ -66,7 +66,7 @@ The complete generated table is in [`CATALOG.md`](CATALOG.md).
 
 The four `automation` entries use POSIX `sh`, `git`, `find`, and `grep`; on Windows,
 run them under WSL or Git Bash. `data/pdf-table` is a self-contained executable that
-extracts positioned text tables from PDFs using only the Python standard library.
+extracts positioned text tables from PDFs with a Rust guest compiled to WebAssembly.
 
 ## Featured collections
 

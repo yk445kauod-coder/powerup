@@ -346,6 +346,38 @@ fn inspect(path: &Path) -> Result<Inspection> {
     let manifest = read_manifest(&manifest_path, &mut issues)?;
     let doc = read_doc(&doc_path, &mut issues)?;
 
+    if let Some(manifest) = &manifest
+        && let Some(wasm) = &manifest.wasm
+    {
+        let artifact = root.join(&wasm.artifact);
+        match fs::read(&artifact) {
+            Ok(bytes) if bytes.starts_with(b"\0asm") => {}
+            Ok(_) => issues.push(
+                ValidationIssue::error(format!(
+                    "wasm.artifact `{}` is not a WebAssembly module",
+                    artifact.display()
+                ))
+                .at(&manifest_path),
+            ),
+            Err(error) => issues.push(
+                ValidationIssue::error(format!(
+                    "wasm.artifact `{}` was not found: {error}",
+                    artifact.display()
+                ))
+                .at(&manifest_path),
+            ),
+        }
+        if !wasm.source.is_empty() && !root.join(&wasm.source).is_file() {
+            issues.push(
+                ValidationIssue::error(format!(
+                    "wasm.source `{}` was not found",
+                    root.join(&wasm.source).display()
+                ))
+                .at(&manifest_path),
+            );
+        }
+    }
+
     if let (Some(manifest), Some(doc)) = (&manifest, &doc) {
         match PowerupDoc::parse(doc) {
             Ok(parsed) => {
@@ -604,35 +636,78 @@ pub fn manifest_issues(manifest: &Manifest, manifest_path: &Path) -> Vec<Validat
         }
     }
 
-    match (&manifest.run, &manifest.flow, manifest.kind) {
-        (Some(_), Some(_), _) => {
+    match (&manifest.run, &manifest.flow, &manifest.wasm, manifest.kind) {
+        (Some(_), Some(_), _, _) => {
             error("a powerup cannot define both run and flow; keep one execution mode".to_owned());
         }
-        (Some(_), None, PowerupKind::Skill) => {
+        (Some(_), _, Some(_), _) => {
+            error("a powerup cannot define both run and wasm; keep one execution mode".to_owned());
+        }
+        (_, Some(_), Some(_), _) => {
+            error("a powerup cannot define both flow and wasm; keep one execution mode".to_owned());
+        }
+        (Some(_), None, None, PowerupKind::Skill) => {
             error(
                 "kind: skill cannot also define run; remove run or use an executable powerup"
                     .to_owned(),
             );
         }
-        (None, Some(_), PowerupKind::Skill) => {
+        (None, Some(_), None, PowerupKind::Skill) => {
             error("kind: skill cannot define flow; use kind: flow or remove flow".to_owned());
         }
-        (None, None, PowerupKind::Executable) => {
+        (None, None, Some(_), PowerupKind::Skill) => {
             error(
-                "run.command is required for executable powerups; add run.command, use kind: flow, or set kind: skill"
+                "kind: skill cannot define wasm; remove wasm or use an executable powerup"
                     .to_owned(),
             );
         }
-        (Some(_), None, PowerupKind::Flow) => {
+        (None, None, None, PowerupKind::Executable) => {
+            error(
+                "an executable powerup needs run.command or wasm.artifact; add one, use kind: flow, or set kind: skill"
+                    .to_owned(),
+            );
+        }
+        (Some(_), None, None, PowerupKind::Flow) => {
             error("kind: flow cannot also define run; put commands in flow.steps".to_owned());
         }
-        (None, None, PowerupKind::Flow) => {
+        (None, None, Some(_), PowerupKind::Flow) => {
+            error("kind: flow cannot also define wasm; put commands in flow.steps".to_owned());
+        }
+        (None, None, None, PowerupKind::Flow) => {
             error("kind: flow requires flow.steps; add at least one step".to_owned());
         }
-        (None, Some(_), PowerupKind::Executable) => {
+        (None, Some(_), None, PowerupKind::Executable) => {
             error("flow requires `kind: flow`; add `kind: flow` to the manifest".to_owned());
         }
         _ => {}
+    }
+
+    if let Some(wasm) = &manifest.wasm {
+        if wasm.artifact.trim().is_empty() {
+            error("wasm.artifact must not be empty".to_owned());
+        } else {
+            let artifact = Path::new(&wasm.artifact);
+            if artifact.is_absolute() || wasm.artifact.contains("..") {
+                error("wasm.artifact must be a relative path inside the powerup".to_owned());
+            } else if artifact.extension().and_then(|value| value.to_str()) != Some("wasm") {
+                error("wasm.artifact must end in `.wasm`".to_owned());
+            }
+        }
+        if !wasm.source.is_empty() {
+            let source = Path::new(&wasm.source);
+            if source.is_absolute() || wasm.source.contains("..") {
+                error("wasm.source must be a relative path inside the powerup".to_owned());
+            } else if source.extension().and_then(|value| value.to_str()) != Some("rs") {
+                error("wasm.source must end in `.rs`".to_owned());
+            }
+        }
+        if let Some(seconds) = wasm.timeout_seconds
+            && !(1..=86_400).contains(&seconds)
+        {
+            error(format!(
+                "wasm.timeout_seconds must be between 1 and 86400, found {seconds}"
+            ));
+        }
     }
 
     if let Some(command) = manifest.run_command() {

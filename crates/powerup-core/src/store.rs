@@ -382,6 +382,12 @@ fn copy_dir_contents(source: &Path, target: &Path) -> Result<()> {
             path: source.to_path_buf(),
             source: error,
         })?;
+        if matches!(
+            entry.file_name().to_str(),
+            Some("target" | ".powerup-target" | ".git")
+        ) {
+            continue;
+        }
         let from = entry.path();
         let to = target.join(entry.file_name());
         let file_type = entry.file_type().map_err(|error| Error::Inspect {

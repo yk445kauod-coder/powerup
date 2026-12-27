@@ -63,12 +63,23 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
         printer,
         "Command",
         if powerup.manifest().is_flow() {
-            "(flow: see steps)"
+            "(flow: see steps)".to_owned()
+        } else if let Some(wasm) = &powerup.manifest().wasm {
+            format!(
+                "wasm: {}{}",
+                wasm.artifact,
+                if wasm.source.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (source: {})", wasm.source)
+                }
+            )
         } else {
             powerup
                 .manifest()
                 .run_command()
                 .unwrap_or("(none: instruction-only skill)")
+                .to_owned()
         },
     );
     if let Some(flow) = &powerup.manifest().flow {
@@ -157,6 +168,11 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
         }
     } else if powerup.manifest().permissions.is_some() {
         field(printer, "Sandbox", "disabled (permissions ignored)");
+    }
+    if let Some(wasm) = &powerup.manifest().wasm
+        && let Some(seconds) = wasm.timeout_seconds
+    {
+        field(printer, "Timeout", format!("{seconds}s"));
     }
     if let Some(run) = &powerup.manifest().run {
         if let Some(seconds) = run.timeout_seconds {

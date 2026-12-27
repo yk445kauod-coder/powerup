@@ -24,6 +24,7 @@ pub mod store;
 pub mod template;
 pub mod testing;
 pub mod validate;
+pub mod wasm;
 
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
@@ -32,7 +33,7 @@ pub use flow::{FlowOutcome, FlowStepOutcome, MAX_FLOW_DEPTH, run_flow};
 pub use graph::{GraphEdge, GraphMissing, GraphNode, GraphProblem, PowerupGraph, build_graph};
 pub use model::{
     DOC_FILE, FilePermissions, FlowSpec, FlowStep, InputKind, InputSpec, MANIFEST_FILE, Manifest,
-    Permissions, PowerupKind, RunSpec, WorkingDirectory,
+    Permissions, PowerupKind, RunSpec, WasmSpec, WorkingDirectory,
 };
 pub use paths::{HOME_ENV, Paths};
 pub use plan::{ExecutionPlan, MAX_PLAN_DEPTH, PlanStep, plan_powerup};

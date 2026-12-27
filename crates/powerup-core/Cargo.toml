@@ -12,6 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 dirs.workspace = true
 ed25519-dalek.workspace = true
 flate2.workspace = true
@@ -28,6 +29,7 @@ tar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "process", "io-util", "time"] }
 tracing.workspace = true
+wasmi.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4"
