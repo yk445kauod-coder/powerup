@@ -2,6 +2,7 @@
 
 pub mod model;
 pub mod store;
+pub mod validate;
 
 pub use model::{
     CAPABILITY_DOC_FILE, CAPABILITY_MANIFEST_FILE, CAPABILITY_SCHEMA, CapabilityDomain,
@@ -10,3 +11,4 @@ pub use model::{
     WorkflowSpec,
 };
 pub use store::{CapabilityDiscovery, CapabilityProblem, CapabilityStore, LoadedCapability};
+pub use validate::{capability_manifest_issues, tool_permission_issues, validate_capability};
