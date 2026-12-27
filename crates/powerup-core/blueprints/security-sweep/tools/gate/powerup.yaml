@@ -1,0 +1,20 @@
+name: gate
+version: <<version_yaml>>
+description: Apply release exit criteria to security findings.
+author: <<author_yaml>>
+tags: [tool, security]
+kind: flow
+inputs:
+  - name: findings
+    type: string
+    required: true
+    description: Findings with severity labels.
+flow:
+  steps:
+    - id: inspect
+      description: Read findings and accepted risks.
+      command: "echo findings={{findings}}"
+    - id: decision
+      description: State the release decision.
+      command: "echo gate=block-on-reachable-critical-or-high"
+  output: "{{steps.inspect.stdout}}{{steps.decision.stdout}}"

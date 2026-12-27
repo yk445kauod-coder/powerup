@@ -1,0 +1,9 @@
+name: checklist names owner and checks
+inputs:
+  version: 1.4.0
+  owner: platform
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "version=1.4.0 owner=platform"
+    - "tests,migrations,flags,observability,support,security"

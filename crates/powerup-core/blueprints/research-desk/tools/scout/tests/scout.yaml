@@ -1,0 +1,9 @@
+name: scout turns a question into a plan
+inputs:
+  question: How do teams adopt agentic tooling?
+  depth: deep
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "question=How do teams adopt agentic tooling?"
+    - "depth=deep"

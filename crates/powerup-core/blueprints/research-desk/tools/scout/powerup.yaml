@@ -1,0 +1,18 @@
+name: scout
+version: <<version_yaml>>
+description: Turn a research question into a scoped search plan.
+author: <<author_yaml>>
+tags: [tool, research]
+inputs:
+  - name: question
+    type: string
+    required: true
+    description: The decision question to investigate.
+  - name: depth
+    type: string
+    required: false
+    default: <<depth_yaml>>
+    choices: [quick, deep, exhaustive]
+    description: How much evidence work the plan should schedule.
+run:
+  command: "echo plan question={{question}} depth={{depth}}"

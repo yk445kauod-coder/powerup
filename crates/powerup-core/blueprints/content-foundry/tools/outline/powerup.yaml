@@ -1,0 +1,20 @@
+name: outline
+version: <<version_yaml>>
+description: Build an outline that advances an argument.
+author: <<author_yaml>>
+tags: [tool, writing]
+kind: flow
+inputs:
+  - name: topic
+    type: string
+    required: true
+    description: The subject of the piece.
+flow:
+  steps:
+    - id: tension
+      description: Open with the tension the reader recognizes.
+      command: "echo tension={{topic}}"
+    - id: movement
+      description: Plan the movement from problem to next action.
+      command: "echo movement=problem -> evidence -> choice -> next action"
+  output: "{{steps.tension.stdout}}{{steps.movement.stdout}}"

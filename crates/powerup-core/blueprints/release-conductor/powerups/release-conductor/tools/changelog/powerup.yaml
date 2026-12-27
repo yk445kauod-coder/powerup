@@ -1,0 +1,16 @@
+name: changelog
+version: <<version_yaml>>
+description: Draft a compact release changelog entry.
+author: <<author_yaml>>
+tags: [tool, release]
+inputs:
+  - name: version
+    type: string
+    required: true
+    description: Version being released.
+  - name: notes
+    type: string
+    required: true
+    description: Short summary of user-visible changes.
+run:
+  command: "echo version={{version}} notes={{notes}}"

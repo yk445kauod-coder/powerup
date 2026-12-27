@@ -1,0 +1,8 @@
+name: contract check names the required decisions
+inputs:
+  tool: lookup
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "contract=lookup"
+    - "require-inputs-outputs-failures-side-effects-tests"

@@ -1,0 +1,7 @@
+name: diff digest keeps the surface
+inputs:
+  diff: src/auth.rs +40 -12
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "surface=src/auth.rs +40 -12"

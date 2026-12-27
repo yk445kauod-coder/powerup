@@ -1,0 +1,13 @@
+name: lookup
+version: 0.1.0
+description: Look up a term and return a short result.
+author: Powerup examples
+tags:
+  - example
+inputs:
+  - name: query
+    type: string
+    required: true
+    description: The term to look up.
+run:
+  command: "echo looked up: {{query}}"

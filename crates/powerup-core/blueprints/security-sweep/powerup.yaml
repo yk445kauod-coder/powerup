@@ -1,0 +1,10 @@
+name: <<name>>
+version: <<version_yaml>>
+description: <<description_yaml>>
+author: <<author_yaml>>
+tags:
+  - security
+  - threat-model
+  - review
+category: <<category_yaml>>
+kind: skill

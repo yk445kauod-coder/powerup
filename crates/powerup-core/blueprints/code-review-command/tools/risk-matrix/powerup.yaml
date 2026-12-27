@@ -1,0 +1,27 @@
+name: risk-matrix
+version: <<version_yaml>>
+description: Rank a review surface by impact and likelihood.
+author: <<author_yaml>>
+tags: [tool, review]
+kind: flow
+inputs:
+  - name: surface
+    type: string
+    required: true
+    choices: [auth, data, api, ui, infra]
+    description: The surface being reviewed.
+  - name: likelihood
+    type: string
+    required: false
+    default: medium
+    choices: [low, medium, high]
+    description: How likely a defect is to escape.
+flow:
+  steps:
+    - id: surface
+      description: Name the surface and its blast radius.
+      command: "echo surface={{surface}} likelihood={{likelihood}}"
+    - id: order
+      description: Recommend the review order.
+      command: "echo review auth, then data, then api, then ui, then infra"
+  output: "{{steps.surface.stdout}}{{steps.order.stdout}}"

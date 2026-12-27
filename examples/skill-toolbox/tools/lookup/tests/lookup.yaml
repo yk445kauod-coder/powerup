@@ -1,0 +1,7 @@
+name: lookup returns the query
+inputs:
+  query: rust
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "looked up: rust"

@@ -1,0 +1,25 @@
+name: checklist
+version: <<version_yaml>>
+description: Produce the release checklist for a version.
+author: <<author_yaml>>
+tags: [tool, release]
+kind: flow
+inputs:
+  - name: version
+    type: string
+    required: true
+    description: Version being released.
+  - name: owner
+    type: string
+    required: false
+    default: release owner
+    description: Person accountable for the release decision.
+flow:
+  steps:
+    - id: evidence
+      description: List the evidence required before ship.
+      command: "echo version={{version}} owner={{owner}}"
+    - id: checks
+      description: Name the required checks.
+      command: "echo checks=tests,migrations,flags,observability,support,security"
+  output: "{{steps.evidence.stdout}}{{steps.checks.stdout}}"

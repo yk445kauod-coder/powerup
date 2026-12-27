@@ -1,0 +1,9 @@
+name: risk matrix names the surface
+inputs:
+  surface: auth
+  likelihood: high
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "surface=auth likelihood=high"
+    - "review auth"

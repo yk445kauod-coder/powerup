@@ -1,0 +1,10 @@
+name: release gate includes identity and decision
+inputs:
+  version: 1.4.0
+  checks: tests,migrations,flags
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "release=1.4.0"
+    - "evidence=tests,migrations,flags"
+    - "ship-only-if-evidence-complete-and-rollback-ready"

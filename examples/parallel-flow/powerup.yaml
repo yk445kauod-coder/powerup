@@ -1,0 +1,25 @@
+name: parallel-flow
+version: 0.1.0
+description: Run independent checks concurrently, then join their results.
+author: Powerup examples
+tags:
+  - example
+  - flow
+  - parallel
+  - composition
+kind: flow
+flow:
+  steps:
+    - id: design
+      description: Run the design check.
+      needs: []
+      command: "echo design-ok"
+    - id: build
+      description: Run the build check at the same time as the design check.
+      needs: []
+      command: "echo build-ok"
+    - id: report
+      description: Wait for both checks and combine their captured output.
+      needs: [design, build]
+      command: "echo {{steps.design.stdout}}/{{steps.build.stdout}}"
+  output: "{{steps.report.stdout}}"

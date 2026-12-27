@@ -1,0 +1,7 @@
+name: polish keeps the draft
+inputs:
+  draft: Tools should have a contract.
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "polish=Tools should have a contract."

@@ -1,0 +1,25 @@
+name: brief
+version: <<version_yaml>>
+description: Turn a topic into an editorial brief.
+author: <<author_yaml>>
+tags: [tool, writing]
+kind: flow
+inputs:
+  - name: topic
+    type: string
+    required: true
+    description: The subject of the piece.
+  - name: audience
+    type: string
+    required: false
+    default: <<audience_yaml>>
+    description: Who the piece is for.
+flow:
+  steps:
+    - id: promise
+      description: State what the reader gets.
+      command: "echo promise={{topic}}"
+    - id: audience
+      description: Name the audience and the angle.
+      command: "echo audience={{audience}}"
+  output: "{{steps.promise.stdout}}{{steps.audience.stdout}}"

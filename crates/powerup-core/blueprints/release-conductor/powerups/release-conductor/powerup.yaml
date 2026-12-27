@@ -1,0 +1,10 @@
+name: release-conductor
+version: <<version_yaml>>
+description: <<description_yaml>>
+author: <<author_yaml>>
+tags:
+  - release
+  - delivery
+  - operations
+category: <<category_yaml>>
+kind: skill

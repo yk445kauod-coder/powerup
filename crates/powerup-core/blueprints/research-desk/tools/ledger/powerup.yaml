@@ -1,0 +1,22 @@
+name: ledger
+version: <<version_yaml>>
+description: Record one claim with its source and confidence.
+author: <<author_yaml>>
+tags: [tool, evidence]
+inputs:
+  - name: claim
+    type: string
+    required: true
+    description: The claim being recorded.
+  - name: source
+    type: string
+    required: true
+    description: Stable URL, path, or record identifier.
+  - name: confidence
+    type: string
+    required: false
+    default: medium
+    choices: [low, medium, high]
+    description: Evidence confidence for this claim.
+run:
+  command: "echo claim={{claim}} source={{source}} confidence={{confidence}}"

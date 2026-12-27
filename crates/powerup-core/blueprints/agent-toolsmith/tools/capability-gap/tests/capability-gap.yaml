@@ -1,0 +1,9 @@
+name: capability gap names the repeat
+inputs:
+  request: normalize customer identifiers before lookup
+  outcome: one validated lookup tool
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "gap=normalize customer identifiers before lookup"
+    - "candidate=one validated lookup tool"

@@ -1,0 +1,10 @@
+name: skill-toolbox
+version: 0.1.0
+description: An interactive skill that ships its own executable tools.
+author: Powerup examples
+tags:
+  - example
+  - skill
+  - tools
+  - interactive
+kind: skill

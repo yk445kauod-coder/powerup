@@ -1,0 +1,12 @@
+name: diff-digest
+version: <<version_yaml>>
+description: Turn a diff summary into a review surface and risk hints.
+author: <<author_yaml>>
+tags: [tool, review]
+inputs:
+  - name: diff
+    type: string
+    required: true
+    description: Diff text or a precise summary of the changed files.
+run:
+  command: "echo surface={{diff}}"

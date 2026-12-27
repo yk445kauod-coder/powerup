@@ -1,0 +1,17 @@
+name: repo-check
+version: 0.1.0
+description: Run a small ordered check owned by a skill.
+author: Powerup examples
+tags:
+  - example
+  - flow
+kind: flow
+flow:
+  steps:
+    - id: ready
+      description: Confirm that the toolbelt is available.
+      command: "echo toolbelt-ready"
+    - id: summary
+      description: Return a stable summary line.
+      command: "echo checks-complete"
+  output: "{{steps.ready.stdout}}{{steps.summary.stdout}}"

@@ -1,0 +1,9 @@
+name: brief joins scope and evidence
+inputs:
+  question: Should we migrate this quarter?
+  findings: two primary sources agree; one stale contradiction remains
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "brief question=Should we migrate this quarter?"
+    - "findings=two primary sources agree"

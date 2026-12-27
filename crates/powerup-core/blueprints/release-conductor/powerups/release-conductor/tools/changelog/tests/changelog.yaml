@@ -1,0 +1,9 @@
+name: changelog includes version and notes
+inputs:
+  version: 1.4.0
+  notes: fixed retry storm
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "version=1.4.0"
+    - "notes=fixed retry storm"

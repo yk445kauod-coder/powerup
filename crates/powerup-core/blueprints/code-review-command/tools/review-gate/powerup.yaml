@@ -1,0 +1,20 @@
+name: review-gate
+version: <<version_yaml>>
+description: Decide whether findings block a change.
+author: <<author_yaml>>
+tags: [tool, review]
+kind: flow
+inputs:
+  - name: findings
+    type: string
+    required: true
+    description: Findings with severity labels.
+flow:
+  steps:
+    - id: parse
+      description: Read the findings and severity labels.
+      command: "echo findings={{findings}}"
+    - id: gate
+      description: State the merge decision.
+      command: "echo gate=block-if-any-blocker-else-ship"
+  output: "{{steps.parse.stdout}}{{steps.gate.stdout}}"

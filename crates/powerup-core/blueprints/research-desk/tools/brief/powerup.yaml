@@ -1,0 +1,24 @@
+name: brief
+version: <<version_yaml>>
+description: Assemble a decision brief from a question and evidence.
+author: <<author_yaml>>
+tags: [tool, synthesis]
+kind: flow
+inputs:
+  - name: question
+    type: string
+    required: true
+    description: The decision question being answered.
+  - name: findings
+    type: string
+    required: true
+    description: Condensed evidence and confidence labels.
+flow:
+  steps:
+    - id: frame
+      description: Restate the decision and scope.
+      command: "echo brief question={{question}}"
+    - id: evidence
+      description: Lay out the evidence that will support the recommendation.
+      command: "echo findings={{findings}}"
+  output: "{{steps.frame.stdout}}{{steps.evidence.stdout}}"

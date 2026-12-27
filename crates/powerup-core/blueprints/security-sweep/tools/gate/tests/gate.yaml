@@ -1,0 +1,8 @@
+name: gate blocks reachable high
+inputs:
+  findings: F-1 high: tool argument reaches shell unsafely
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "findings=F-1 high"
+    - "gate=block-on-reachable-critical-or-high"

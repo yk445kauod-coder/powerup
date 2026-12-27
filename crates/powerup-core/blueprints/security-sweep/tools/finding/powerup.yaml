@@ -1,0 +1,17 @@
+name: finding
+version: <<version_yaml>>
+description: Record one security finding with severity and evidence.
+author: <<author_yaml>>
+tags: [tool, security]
+inputs:
+  - name: title
+    type: string
+    required: true
+    description: One-line finding title.
+  - name: severity
+    type: string
+    required: true
+    choices: [critical, high, medium, low]
+    description: Reachable impact severity.
+run:
+  command: "echo finding={{title}} severity={{severity}}"

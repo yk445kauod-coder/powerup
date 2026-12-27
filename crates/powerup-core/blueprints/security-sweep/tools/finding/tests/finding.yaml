@@ -1,0 +1,9 @@
+name: finding records severity
+inputs:
+  title: tool argument reaches shell unsafely
+  severity: high
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "finding=tool argument reaches shell unsafely"
+    - "severity=high"

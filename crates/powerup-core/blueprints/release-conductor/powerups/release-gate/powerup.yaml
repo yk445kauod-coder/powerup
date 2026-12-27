@@ -1,0 +1,31 @@
+name: release-gate
+version: <<version_yaml>>
+description: Gate a release on version, checklist evidence, and rollback readiness.
+author: <<author_yaml>>
+tags:
+  - release
+  - flow
+  - governance
+kind: flow
+inputs:
+  - name: version
+    type: string
+    required: true
+    description: Version being released.
+  - name: checks
+    type: string
+    required: false
+    default: tests,migrations,flags,observability,support,security
+    description: Comma-separated evidence checks that must be present.
+flow:
+  steps:
+    - id: identity
+      description: State the release identity.
+      command: "echo release={{version}}"
+    - id: evidence
+      description: Inspect the evidence bundle.
+      command: "echo evidence={{checks}}"
+    - id: decision
+      description: State the gate decision.
+      command: "echo gate=ship-only-if-evidence-complete-and-rollback-ready"
+  output: "{{steps.identity.stdout}}{{steps.evidence.stdout}}{{steps.decision.stdout}}"

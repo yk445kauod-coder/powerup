@@ -1,0 +1,16 @@
+name: tool-spec
+version: <<version_yaml>>
+description: Draft a compact specification for a new tool.
+author: <<author_yaml>>
+tags: [tool, builder]
+inputs:
+  - name: name
+    type: string
+    required: true
+    description: Proposed tool name.
+  - name: purpose
+    type: string
+    required: true
+    description: One sentence describing the single job.
+run:
+  command: "echo tool={{name}} purpose={{purpose}}"

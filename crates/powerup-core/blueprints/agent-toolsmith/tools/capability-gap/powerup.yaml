@@ -1,0 +1,25 @@
+name: capability-gap
+version: <<version_yaml>>
+description: Frame a repeated capability gap as a tool candidate.
+author: <<author_yaml>>
+tags: [tool, builder]
+kind: flow
+inputs:
+  - name: request
+    type: string
+    required: true
+    description: The repeated user or agent request that needs a tool.
+  - name: outcome
+    type: string
+    required: false
+    default: a small reviewable tool
+    description: The desired outcome of the new capability.
+flow:
+  steps:
+    - id: gap
+      description: Name the repeated step and its cost.
+      command: "echo gap={{request}}"
+    - id: shape
+      description: State the desired outcome and boundary.
+      command: "echo candidate={{outcome}}"
+  output: "{{steps.gap.stdout}}{{steps.shape.stdout}}"

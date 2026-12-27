@@ -1,0 +1,8 @@
+name: surface map names scope
+inputs:
+  system: tool execution API
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "scope=tool execution API"
+    - "entrypoints,trust-boundaries"

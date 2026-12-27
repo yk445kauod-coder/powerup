@@ -1,0 +1,9 @@
+name: tool spec names purpose
+inputs:
+  name: lookup
+  purpose: Resolve one identifier to its canonical record.
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "tool=lookup"
+    - "purpose=Resolve one identifier"

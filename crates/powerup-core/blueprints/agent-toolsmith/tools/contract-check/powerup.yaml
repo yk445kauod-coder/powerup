@@ -1,0 +1,20 @@
+name: contract-check
+version: <<version_yaml>>
+description: Check a proposed tool contract for missing decisions.
+author: <<author_yaml>>
+tags: [tool, builder]
+kind: flow
+inputs:
+  - name: tool
+    type: string
+    required: true
+    description: The tool name or contract summary to inspect.
+flow:
+  steps:
+    - id: inspect
+      description: Read the contract and name the decisions it leaves open.
+      command: "echo contract={{tool}}"
+    - id: gate
+      description: State the review decision.
+      command: "echo check=require-inputs-outputs-failures-side-effects-tests"
+  output: "{{steps.inspect.stdout}}{{steps.gate.stdout}}"

@@ -1,0 +1,8 @@
+name: outline builds movement
+inputs:
+  topic: tool contracts
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "tension=tool contracts"
+    - "problem -> evidence -> choice -> next action"

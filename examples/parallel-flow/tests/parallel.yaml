@@ -1,0 +1,7 @@
+name: parallel dependencies
+expect:
+  exit_code: 0
+  stdout_contains:
+    - design-ok
+    - build-ok
+    - /build-ok

@@ -1,0 +1,10 @@
+name: ledger records a claim
+inputs:
+  claim: The release note names a cutoff.
+  source: https://example.com/changelog
+  confidence: high
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "claim=The release note names a cutoff."
+    - "confidence=high"

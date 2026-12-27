@@ -1,0 +1,12 @@
+name: polish
+version: <<version_yaml>>
+description: Tighten a draft while preserving its voice.
+author: <<author_yaml>>
+tags: [tool, writing]
+inputs:
+  - name: draft
+    type: string
+    required: true
+    description: The draft to polish.
+run:
+  command: "echo polish={{draft}}"

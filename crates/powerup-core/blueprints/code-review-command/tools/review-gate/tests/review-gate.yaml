@@ -1,0 +1,8 @@
+name: gate blocks on a blocker
+inputs:
+  findings: src/db.rs:88 blocker: migration drops a column
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "blocker: migration drops a column"
+    - "gate=block-if-any-blocker-else-ship"

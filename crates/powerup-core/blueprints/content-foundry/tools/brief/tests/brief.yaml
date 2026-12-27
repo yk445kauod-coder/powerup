@@ -1,0 +1,9 @@
+name: brief sets a promise
+inputs:
+  topic: why tool contracts beat bigger prompts
+  audience: platform engineers
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "promise=why tool contracts beat bigger prompts"
+    - "audience=platform engineers"
