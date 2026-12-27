@@ -12,8 +12,8 @@ pub use model::{
     WorkflowSpec,
 };
 pub use run::{
-    CapabilityRunOptions, RunPaths, RunState, RunStatus, StepState, StepStatus, create_run,
-    load_state, save_state,
+    CapabilityOutcome, CapabilityRunOptions, ResumeInput, RunPaths, RunState, RunStatus, StepState,
+    StepStatus, create_run, load_state, resume_capability, run_capability, save_state,
 };
 pub use store::{CapabilityDiscovery, CapabilityProblem, CapabilityStore, LoadedCapability};
 pub use validate::{capability_manifest_issues, tool_permission_issues, validate_capability};

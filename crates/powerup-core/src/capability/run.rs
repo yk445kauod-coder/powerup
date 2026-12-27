@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::capability::model::CapabilityManifest;
 use crate::capability::store::LoadedCapability;
 use crate::error::{Error, Result};
+use crate::runner::{InputValues, RunOptions, run_powerup};
+use crate::template::render_value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -266,4 +268,337 @@ pub fn step_mut<'a>(state: &'a mut RunState, step_id: &str) -> Option<&'a mut St
 
 pub fn step<'a>(state: &'a RunState, step_id: &str) -> Option<&'a StepState> {
     state.steps.iter().find(|step| step.id == step_id)
+}
+
+#[derive(Debug, Clone)]
+pub struct CapabilityOutcome {
+    pub paths: RunPaths,
+    pub state: RunState,
+    pub evidence_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ResumeInput {
+    pub artifacts: Option<PathBuf>,
+    pub answers: Option<PathBuf>,
+    pub retry: bool,
+}
+
+pub async fn run_capability(
+    capability: &LoadedCapability,
+    options: CapabilityRunOptions,
+) -> Result<CapabilityOutcome> {
+    let (paths, mut state) = create_run(capability, options)?;
+    if capability.manifest().workflow.is_none() {
+        let handoff = paths.run_dir.join("handoff.json");
+        write_json(
+            &handoff,
+            &serde_json::json!({
+                "kind": "playbook",
+                "handoff": capability.manifest().id,
+            }),
+        )?;
+        state.status = RunStatus::AwaitingAgent;
+        save_state(&paths, &state)?;
+        return Ok(CapabilityOutcome {
+            paths,
+            state,
+            evidence_path: None,
+        });
+    }
+    if let Err(error) = execute_workflow(capability, &paths, &mut state, 0).await {
+        state.status = RunStatus::Failed;
+        save_state(&paths, &state)?;
+        return Err(error);
+    }
+    Ok(CapabilityOutcome {
+        paths,
+        state,
+        evidence_path: None,
+    })
+}
+
+pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<CapabilityOutcome> {
+    let (paths, mut state) = load_state(run_dir)?;
+    let capability = LoadedCapability::load(&state.capability_root)?;
+    let Some(index) = state.steps.iter().position(|step| {
+        matches!(
+            step.status,
+            StepStatus::AwaitingAgent | StepStatus::AwaitingHuman
+        )
+    }) else {
+        return Err(Error::CapabilityRun {
+            message: "the run is not waiting for an agent or human handoff".to_owned(),
+        });
+    };
+    let step_id = state.steps[index].id.clone();
+    match state.steps[index].status {
+        StepStatus::AwaitingAgent => {
+            let Some(artifacts) = input.artifacts else {
+                return Err(Error::CapabilityRun {
+                    message: format!("agent handoff `{step_id}` needs --artifacts"),
+                });
+            };
+            let copied = copy_artifacts(&artifacts, &paths.run_dir, &step_id)?;
+            state.steps[index].artifacts = copied;
+            state.steps[index].status = StepStatus::Succeeded;
+        }
+        StepStatus::AwaitingHuman => {
+            let Some(answers) = input.answers else {
+                return Err(Error::CapabilityRun {
+                    message: format!("human handoff `{step_id}` needs --answer"),
+                });
+            };
+            copy_answers(&answers, &paths.run_dir, &step_id)?;
+            state.steps[index].status = StepStatus::Succeeded;
+        }
+        _ => {}
+    }
+    state.status = RunStatus::Running;
+    state.updated_at = now_secs()?;
+    save_state(&paths, &state)?;
+    execute_workflow(&capability, &paths, &mut state, index + 1).await?;
+    Ok(CapabilityOutcome {
+        paths,
+        state,
+        evidence_path: None,
+    })
+}
+
+async fn execute_workflow(
+    capability: &LoadedCapability,
+    paths: &RunPaths,
+    state: &mut RunState,
+    start: usize,
+) -> Result<()> {
+    let Some(workflow) = capability.manifest().workflow.as_ref() else {
+        return Ok(());
+    };
+    let mut values: InputValues = state.inputs.clone();
+    for step_state in &state.steps {
+        if !step_state.stdout.is_empty() {
+            values.insert(
+                format!("steps.{}.stdout", step_state.id),
+                step_state.stdout.clone(),
+            );
+        }
+    }
+    for index in start..workflow.steps.len() {
+        if state.steps[index].status == StepStatus::Succeeded {
+            continue;
+        }
+        let step = &workflow.steps[index];
+        if let Some(needs) = &step.needs {
+            for need in needs {
+                if state
+                    .steps
+                    .iter()
+                    .find(|candidate| candidate.id == *need)
+                    .map(|candidate| candidate.status)
+                    != Some(StepStatus::Succeeded)
+                {
+                    return Err(Error::CapabilityRun {
+                        message: format!("step `{}` needs `{need}` before it can run", step.id),
+                    });
+                }
+            }
+        }
+        state.status = RunStatus::Running;
+        state.steps[index].status = StepStatus::Running;
+        state.updated_at = now_secs()?;
+        save_state(paths, state)?;
+
+        match step.mode {
+            crate::capability::model::StepMode::Tool => {
+                let Some(tool_name) = step.tool.as_deref() else {
+                    return Err(Error::CapabilityRun {
+                        message: format!("tool step `{}` has no tool", step.id),
+                    });
+                };
+                let tool_root = capability
+                    .root()
+                    .join(crate::tools::TOOLS_DIR)
+                    .join(tool_name);
+                let tool = crate::validate::LoadedPowerup::load(&tool_root)?;
+                let mut rendered = BTreeMap::new();
+                for (key, value) in &step.inputs {
+                    let value = render_value(value, &values).map_err(|error| Error::Template {
+                        message: error.to_string(),
+                    })?;
+                    rendered.insert(key.clone(), value);
+                }
+                let tool_options = RunOptions {
+                    inputs: rendered,
+                    capture: true,
+                    cwd: Some(paths.worktree.clone()),
+                    sandbox: false,
+                };
+                match run_powerup(&tool, tool_options).await {
+                    Ok(outcome) => {
+                        let stdout = outcome.stdout.clone().unwrap_or_default();
+                        let stderr = outcome.stderr.clone().unwrap_or_default();
+                        state.steps[index].stdout = stdout.clone();
+                        state.steps[index].stderr = stderr.clone();
+                        state.steps[index].exit_code = outcome.exit_code();
+                        if outcome.success() {
+                            state.steps[index].status = StepStatus::Succeeded;
+                            values.insert(format!("steps.{}.stdout", step.id), stdout.clone());
+                            values.insert(format!("steps.{}.stderr", step.id), stderr);
+                            values.insert(
+                                format!("steps.{}.exit_code", step.id),
+                                outcome.exit_code().unwrap_or(0).to_string(),
+                            );
+                        } else {
+                            let code = outcome.exit_code().unwrap_or(1);
+                            state.steps[index].status = StepStatus::Failed;
+                            state.steps[index].error =
+                                Some(format!("tool `{tool_name}` exited with {code}"));
+                            state.status = RunStatus::Failed;
+                            state.updated_at = now_secs()?;
+                            save_state(paths, state)?;
+                            return Ok(());
+                        }
+                    }
+                    Err(error) => {
+                        state.steps[index].status = StepStatus::Failed;
+                        state.steps[index].error = Some(error.to_string());
+                        state.status = RunStatus::Failed;
+                        state.updated_at = now_secs()?;
+                        save_state(paths, state)?;
+                        return Ok(());
+                    }
+                }
+            }
+            crate::capability::model::StepMode::Agent => {
+                write_handoff(paths, step, "agent")?;
+                state.steps[index].status = StepStatus::AwaitingAgent;
+                state.status = RunStatus::AwaitingAgent;
+                state.updated_at = now_secs()?;
+                save_state(paths, state)?;
+                return Ok(());
+            }
+            crate::capability::model::StepMode::Human => {
+                write_handoff(paths, step, "human")?;
+                state.steps[index].status = StepStatus::AwaitingHuman;
+                state.status = RunStatus::AwaitingHuman;
+                state.updated_at = now_secs()?;
+                save_state(paths, state)?;
+                return Ok(());
+            }
+        }
+        state.updated_at = now_secs()?;
+        save_state(paths, state)?;
+    }
+    Ok(())
+}
+
+fn write_handoff(
+    paths: &RunPaths,
+    step: &crate::capability::model::CapabilityStep,
+    kind: &str,
+) -> Result<()> {
+    let path = if kind == "human" {
+        paths.run_dir.join("questions.json")
+    } else {
+        paths.run_dir.join("handoff.json")
+    };
+    write_json(
+        &path,
+        &serde_json::json!({
+            "kind": kind,
+            "step": step.id,
+            "handoff": step.handoff,
+            "description": step.description,
+            "needs": step.needs,
+        }),
+    )
+}
+
+fn copy_artifacts(source: &Path, run_dir: &Path, step_id: &str) -> Result<Vec<PathBuf>> {
+    let target = run_dir.join("artifacts").join(step_id);
+    fs::create_dir_all(&target).map_err(|source| Error::CreateDir {
+        path: target.clone(),
+        source,
+    })?;
+    let entries = fs::read_dir(source).map_err(|error| Error::Read {
+        path: source.to_path_buf(),
+        source: error,
+    })?;
+    let mut copied = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| Error::Read {
+            path: source.to_path_buf(),
+            source: error,
+        })?;
+        let file_type = entry.file_type().map_err(|error| Error::Read {
+            path: entry.path(),
+            source: error,
+        })?;
+        if file_type.is_symlink() {
+            return Err(Error::CapabilityRun {
+                message: format!("artifact `{}` is a symlink", entry.path().display()),
+            });
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().contains('/') || name.to_string_lossy().contains('\\') {
+            return Err(Error::CapabilityRun {
+                message: "artifact file name is not safe".to_owned(),
+            });
+        }
+        let destination = target.join(name);
+        fs::copy(entry.path(), &destination).map_err(|error| Error::Copy {
+            from: entry.path(),
+            to: destination.clone(),
+            source: error,
+        })?;
+        copied.push(destination);
+    }
+    Ok(copied)
+}
+
+fn copy_answers(source: &Path, run_dir: &Path, step_id: &str) -> Result<PathBuf> {
+    let text = fs::read_to_string(source).map_err(|error| Error::Read {
+        path: source.to_path_buf(),
+        source: error,
+    })?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| Error::CapabilityRun {
+            message: format!("answers must be a JSON object: {error}"),
+        })?;
+    if !value.is_object() {
+        return Err(Error::CapabilityRun {
+            message: "answers must be a JSON object".to_owned(),
+        });
+    }
+    let target = run_dir.join("answers").join(format!("{step_id}.json"));
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| Error::CreateDir {
+            path: parent.to_path_buf(),
+            source: error,
+        })?;
+    }
+    fs::write(&target, format!("{text}\n")).map_err(|error| Error::Write {
+        path: target.clone(),
+        source: error,
+    })?;
+    Ok(target)
+}
+
+fn write_json(path: &Path, value: &serde_json::Value) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| Error::CreateDir {
+            path: parent.to_path_buf(),
+            source: error,
+        })?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|error| Error::CapabilityRun {
+        message: format!("could not serialize handoff: {error}"),
+    })?;
+    fs::write(path, format!("{text}\n")).map_err(|error| Error::Write {
+        path: path.to_path_buf(),
+        source: error,
+    })
 }

@@ -1,0 +1,218 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use powerup_core::capability::{
+    CapabilityRunOptions, LoadedCapability, ResumeInput, RunStatus, StepStatus, resume_capability,
+    run_capability,
+};
+
+fn init_repo(root: &Path) {
+    Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(root)
+        .status()
+        .unwrap();
+    fs::write(root.join("README.md"), "demo\n").unwrap();
+    Command::new("git")
+        .args(["add", "."])
+        .current_dir(root)
+        .status()
+        .unwrap();
+    Command::new("git")
+        .args([
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "-qm",
+            "init",
+        ])
+        .current_dir(root)
+        .status()
+        .unwrap();
+}
+
+fn write_capability(root: &Path, command: &str, agent: bool) -> LoadedCapability {
+    let dir = root.join("capability");
+    fs::create_dir_all(dir.join("tools/record")).unwrap();
+    let workflow = if agent {
+        r#"workflow:
+  steps:
+    - id: record
+      tool: record
+      inputs:
+        note: "{{task}}"
+    - id: implement
+      mode: agent
+      handoff: implementation
+      needs: [record]
+"#
+    } else {
+        r#"workflow:
+  steps:
+    - id: record
+      tool: record
+      inputs:
+        note: "{{task}}"
+"#
+    };
+    fs::write(
+        dir.join("capability.yaml"),
+        format!(
+            r#"
+schema: 1
+id: sample
+version: 0.1.0
+domain: engineering-foundations
+title: Sample
+inputs:
+  - name: task
+    type: string
+    required: true
+outputs:
+  - name: result
+    type: text
+permissions:
+  filesystem: workspace
+  network: false
+  commands: [echo, sh]
+quality:
+  rubric: rubric.md
+  min_score: 80
+  required_evidence: [record]
+{workflow}evals:
+  - id: static
+    workspace: evals/static
+    expect: passed
+"#
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("CAPABILITY.md"), "# sample\n\nSample.\n").unwrap();
+    fs::write(
+        dir.join("tools/record/powerup.yaml"),
+        format!(
+            r#"
+name: record
+version: 0.1.0
+description: Record.
+inputs:
+  - name: note
+    type: string
+    required: true
+run:
+  command: "{command}"
+"#
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("tools/record/POWERUP.md"), "# record\n").unwrap();
+    LoadedCapability::load(&dir).unwrap()
+}
+
+#[tokio::test]
+async fn runs_a_tool_step_and_captures_output() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "echo recorded {{note}}", false);
+    let outcome = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([("task".to_owned(), "test".to_owned())]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.state.steps[0].status, StepStatus::Succeeded);
+    assert!(outcome.state.steps[0].stdout.contains("recorded test"));
+}
+
+#[tokio::test]
+async fn pauses_at_an_agent_handoff() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "echo recorded {{note}}", true);
+    let outcome = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([("task".to_owned(), "test".to_owned())]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.state.status, RunStatus::AwaitingAgent);
+    let handoff = fs::read_to_string(outcome.paths.run_dir.join("handoff.json")).unwrap();
+    assert!(handoff.contains("implementation"));
+}
+
+#[tokio::test]
+async fn resume_with_artifacts_continues_and_completes() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "echo recorded {{note}}", true);
+    let outcome = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([("task".to_owned(), "test".to_owned())]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap();
+    let artifacts = temp.path().join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    fs::write(artifacts.join("impl.txt"), "done\n").unwrap();
+    let resumed = resume_capability(
+        &outcome.paths.run_dir,
+        ResumeInput {
+            artifacts: Some(artifacts),
+            answers: None,
+            retry: false,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(resumed.state.steps[1].status, StepStatus::Succeeded);
+    assert!(
+        resumed
+            .paths
+            .run_dir
+            .join("artifacts/implement/impl.txt")
+            .is_file()
+    );
+}
+
+#[tokio::test]
+async fn refuses_a_failing_tool_and_keeps_its_stderr() {
+    let temp = tempfile::tempdir().unwrap();
+    init_repo(temp.path());
+    let capability = write_capability(temp.path(), "sh -c 'exit 7'", false);
+    let outcome = run_capability(
+        &capability,
+        CapabilityRunOptions {
+            inputs: BTreeMap::from([("task".to_owned(), "test".to_owned())]),
+            workspace: temp.path().to_path_buf(),
+            isolate: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.state.status, RunStatus::Failed);
+    assert!(
+        outcome.state.steps[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("exited with 7")
+    );
+}
