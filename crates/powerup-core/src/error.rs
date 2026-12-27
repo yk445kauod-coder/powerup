@@ -132,6 +132,9 @@ pub enum Error {
     )]
     PowerupNotFound { name: String, searched: String },
 
+    #[error("capability `{name}` was not found; searched: {searched}")]
+    CapabilityNotFound { name: String, searched: String },
+
     #[error("powerup `{name}` is already installed at `{path}`; use `--force` to replace it")]
     InstallExists { name: String, path: PathBuf },
 
@@ -162,11 +165,45 @@ pub enum Error {
     #[error("cannot write skill to `{path}`: it already exists")]
     SkillTargetExists { path: PathBuf },
 
+    #[error("skill `{skill}` has no internal tool `{name}`; tools live in `{dir}`")]
+    ToolNotFound {
+        skill: String,
+        name: String,
+        dir: PathBuf,
+    },
+
+    #[error("internal tool `{skill}/{name}` already exists at `{path}`; use --force to replace it")]
+    ToolExists {
+        skill: String,
+        name: String,
+        path: PathBuf,
+    },
+
     #[error("skill source `{path}` has no SKILL.md")]
     SkillFileMissing { path: PathBuf },
 
     #[error("invalid skill `{path}`: {reason}")]
     SkillInvalid { path: PathBuf, reason: String },
+    #[error("unknown blueprint `{id}`; available: {available}")]
+    BlueprintNotFound { id: String, available: String },
+
+    #[error("cannot create blueprint in `{path}`: it already exists; use --force to replace it")]
+    BlueprintTargetExists { path: PathBuf },
+
+    #[error("unknown blueprint variable `{key}`; accepted: {accepted}")]
+    BlueprintVariable { key: String, accepted: String },
+
+    #[error("invalid blueprint template `{file}`: {reason}")]
+    BlueprintTemplate { file: String, reason: String },
+
+    #[error("generated blueprint has no powerup manifests in `{path}`")]
+    BlueprintEmpty { path: PathBuf },
+
+    #[error("generated blueprint is invalid at `{path}`:\n{report}")]
+    BlueprintInvalid {
+        path: PathBuf,
+        report: ValidationReport,
+    },
 
     #[error("cannot export a skill into its own source directory `{path}`")]
     SkillTargetInsideSource { path: PathBuf },

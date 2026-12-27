@@ -39,6 +39,7 @@ pub use capability::{
     FilesystemScope, Maturity, OutputKind, OutputSpec, PlaybookSpec, QualityGate, StepMode,
     WorkflowSpec,
 };
+pub use capability::{CapabilityDiscovery, CapabilityProblem, CapabilityStore, LoadedCapability};
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
 pub use error::{Error, Result};

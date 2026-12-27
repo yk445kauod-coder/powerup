@@ -56,6 +56,14 @@ impl Paths {
     pub fn local_powerups_dir(&self) -> PathBuf {
         self.project_dir.join(PROJECT_DIR_NAME)
     }
+
+    pub fn user_capabilities_dir(&self) -> PathBuf {
+        self.base_dir.join("capabilities")
+    }
+
+    pub fn local_capabilities_dir(&self) -> PathBuf {
+        self.project_dir.join("capabilities")
+    }
 }
 
 /// Returns the base storage directory without touching the filesystem.

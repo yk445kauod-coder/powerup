@@ -62,7 +62,7 @@ impl Maturity {
 
 /// Filesystem scope a capability permits for its tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum FilesystemScope {
     #[default]
     Workspace,
