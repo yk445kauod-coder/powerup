@@ -1,10 +1,15 @@
 //! Capability manifests, discovery, validation and runtime state.
 
+pub mod evidence;
 pub mod model;
 pub mod run;
 pub mod store;
 pub mod validate;
 
+pub use evidence::{
+    Evidence, EvidenceArtifact, EvidenceCheck, EvidenceStatus, build_evidence, evidence_passes,
+    write_change_patch, write_evidence,
+};
 pub use model::{
     CAPABILITY_DOC_FILE, CAPABILITY_MANIFEST_FILE, CAPABILITY_SCHEMA, CapabilityDomain,
     CapabilityEval, CapabilityManifest, CapabilityPermissions, CapabilityStep, EvalExpectation,

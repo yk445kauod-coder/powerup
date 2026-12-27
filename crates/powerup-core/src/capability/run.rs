@@ -311,10 +311,11 @@ pub async fn run_capability(
         save_state(&paths, &state)?;
         return Err(error);
     }
+    let evidence_path = finalize_run(capability, &paths, &mut state)?;
     Ok(CapabilityOutcome {
         paths,
         state,
-        evidence_path: None,
+        evidence_path,
     })
 }
 
@@ -358,10 +359,11 @@ pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<Cap
     state.updated_at = now_secs()?;
     save_state(&paths, &state)?;
     execute_workflow(&capability, &paths, &mut state, index + 1).await?;
+    let evidence_path = finalize_run(&capability, &paths, &mut state)?;
     Ok(CapabilityOutcome {
         paths,
         state,
-        evidence_path: None,
+        evidence_path,
     })
 }
 
@@ -601,4 +603,38 @@ fn write_json(path: &Path, value: &serde_json::Value) -> Result<()> {
         path: path.to_path_buf(),
         source: error,
     })
+}
+
+fn finalize_run(
+    capability: &LoadedCapability,
+    paths: &RunPaths,
+    state: &mut RunState,
+) -> Result<Option<PathBuf>> {
+    if matches!(
+        state.status,
+        RunStatus::AwaitingAgent | RunStatus::AwaitingHuman
+    ) {
+        return Ok(None);
+    }
+    if state
+        .steps
+        .iter()
+        .any(|step| step.status != StepStatus::Succeeded)
+    {
+        if state.status != RunStatus::Failed {
+            state.status = RunStatus::Failed;
+        }
+    }
+    crate::capability::evidence::write_change_patch(paths, &paths.worktree)?;
+    let evidence = crate::capability::evidence::build_evidence(capability, paths, state)?;
+    crate::capability::evidence::write_evidence(paths, &evidence)?;
+    state.status = if crate::capability::evidence::evidence_passes(capability.manifest(), &evidence)
+    {
+        RunStatus::Passed
+    } else {
+        RunStatus::Failed
+    };
+    state.updated_at = now_secs()?;
+    save_state(paths, state)?;
+    Ok(Some(paths.evidence_path.clone()))
 }

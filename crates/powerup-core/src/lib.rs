@@ -40,8 +40,9 @@ pub use capability::{
     WorkflowSpec,
 };
 pub use capability::{
-    CapabilityDiscovery, CapabilityProblem, CapabilityStore, LoadedCapability,
-    capability_manifest_issues, tool_permission_issues, validate_capability,
+    CapabilityDiscovery, CapabilityProblem, CapabilityStore, Evidence, EvidenceArtifact,
+    EvidenceCheck, EvidenceStatus, LoadedCapability, capability_manifest_issues,
+    tool_permission_issues, validate_capability,
 };
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};
