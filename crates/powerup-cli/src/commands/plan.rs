@@ -95,6 +95,14 @@ fn print_step(step: &PlanStep, indent: usize, printer: Printer, command_label: b
             printer.dim("(evaluated at runtime)")
         );
     }
+    if let Some(needs) = &step.needs {
+        let label = if needs.is_empty() {
+            "[]".to_owned()
+        } else {
+            needs.join(", ")
+        };
+        println!("{pad}needs: {label}");
+    }
     if let Some(command) = &step.command {
         let label = if command_label { "command: " } else { "" };
         println!("{pad}{label}{}", display_command(command));

@@ -421,8 +421,10 @@ an Agent Skills aware tool, or run `powerup export skill {name}` to produce a
 
 ## Supporting files
 
-Add reusable checklists to `references/` and automation to `scripts/`. Both
-directories are copied by `powerup export skill` and included in `powerup pack`.
+Add reusable checklists to `references/` and automation to `scripts/`. Put small
+executable capabilities under `tools/`; create one with `powerup tool new {name} <tool>`.
+All supporting directories are copied by `powerup export skill` and included in
+`powerup pack`.
 "#
     ))
 }

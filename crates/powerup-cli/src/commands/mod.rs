@@ -1,4 +1,6 @@
+pub mod blueprint;
 pub mod build;
+pub mod capability;
 pub mod catalog;
 pub mod doctor;
 pub mod export;
@@ -16,5 +18,6 @@ pub mod search;
 pub mod show;
 pub mod sign;
 pub mod test;
+pub mod tool;
 pub mod validate;
 pub mod verify;

@@ -6,6 +6,9 @@ const ABOUT: &str = "Create, validate, share and run reusable powerups";
 const LONG_ABOUT: &str = "Powerup is a small, self-contained unit that people and AI agents can inspect, validate and run. Executable powerups run a command; flow powerups compose commands and other powerups with captured state; skill powerups carry Agent Skills compatible instructions, scripts and references.";
 const AFTER_HELP: &str = "Examples:
   powerup new hello-powerup
+  powerup blueprint list
+  powerup blueprint show research-desk
+  powerup blueprint create research-desk team-research --set depth=deep
   powerup new hello-flow --flow
   powerup validate hello-powerup
   powerup build hello-powerup
@@ -112,6 +115,24 @@ pub enum Command {
     Show {
         /// Powerup name or path
         name: String,
+    },
+
+    /// Inspect and run the internal tools owned by a skill
+    Tool {
+        #[command(subcommand)]
+        command: ToolCommand,
+    },
+
+    /// Browse built-in deep templates and render one into a new project
+    Blueprint {
+        #[command(subcommand)]
+        command: BlueprintCommand,
+    },
+
+    /// Create, inspect and run executable capabilities
+    Capability {
+        #[command(subcommand)]
+        command: CapabilityCommand,
     },
 
     /// Run the declarative tests in a powerup's tests/ directory
@@ -329,6 +350,140 @@ impl KindArg {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum ToolCommand {
+    /// List the internal tools carried by a skill
+    List {
+        /// Skill name or path
+        skill: String,
+    },
+
+    /// Show one internal tool's manifest and documentation
+    Show {
+        /// Skill name or path
+        skill: String,
+
+        /// Tool name
+        tool: String,
+    },
+
+    /// Run one internal tool from a skill
+    Run {
+        /// Skill name or path
+        skill: String,
+
+        /// Tool name
+        tool: String,
+
+        /// Input as KEY=VALUE (repeatable)
+        #[arg(short = 'i', long = "input", value_name = "KEY=VALUE", action = ArgAction::Append)]
+        input: Vec<String>,
+
+        /// Enforce the tool manifest's permissions with the platform sandbox
+        #[arg(long)]
+        sandbox: bool,
+    },
+
+    /// Create a command tool inside a skill
+    New {
+        /// Skill name or path
+        skill: String,
+
+        /// Tool name (lowercase letters, digits and hyphens)
+        name: String,
+
+        /// Tool description
+        #[arg(long)]
+        description: Option<String>,
+
+        /// Command template. Defaults to a simple echo.
+        #[arg(long)]
+        command: Option<String>,
+
+        /// Input declaration NAME:TYPE[:required], repeatable
+        #[arg(long = "input", value_name = "NAME:TYPE[:required]", action = ArgAction::Append)]
+        input: Vec<String>,
+
+        /// Replace an existing tool
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BlueprintCommand {
+    /// List built-in blueprints
+    List {
+        /// Only show blueprints in this category
+        #[arg(long)]
+        category: Option<String>,
+
+        /// Only show blueprints with this tag
+        #[arg(long)]
+        tag: Option<String>,
+
+        /// Only show blueprints at this level
+        #[arg(long, value_enum)]
+        level: Option<BlueprintLevelArg>,
+    },
+
+    /// Show a blueprint's inputs, files and build plan
+    Show {
+        /// Blueprint id, for example research-desk
+        id: String,
+    },
+
+    /// Render a blueprint into a new directory
+    Create {
+        /// Blueprint id, for example research-desk
+        id: String,
+
+        /// Name for the generated powerup or suite
+        name: String,
+
+        /// Parent directory for the generated root (defaults to .)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+
+        /// Override the generated description
+        #[arg(long)]
+        description: Option<String>,
+
+        /// Set the generated author
+        #[arg(long)]
+        author: Option<String>,
+
+        /// Override the generated catalog category
+        #[arg(long)]
+        category: Option<String>,
+
+        /// Set a blueprint value as KEY=VALUE (repeatable)
+        #[arg(long = "set", value_name = "KEY=VALUE", action = ArgAction::Append)]
+        set: Vec<String>,
+
+        /// Replace an existing directory
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum BlueprintLevelArg {
+    Starter,
+    Advanced,
+    Expert,
+}
+
+impl BlueprintLevelArg {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Starter => "starter",
+            Self::Advanced => "advanced",
+            Self::Expert => "expert",
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
 pub enum KeyCommand {
     /// Generate a new Ed25519 key pair
     Generate {
@@ -380,5 +535,35 @@ pub enum ExportCommand {
         /// Replace the output directory if it exists
         #[arg(long)]
         force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CapabilityCommand {
+    /// List capabilities in ./capabilities and ~/.powerup/capabilities
+    List,
+    /// Show a capability manifest and CAPABILITY.md
+    Show { name: String },
+    /// Validate a capability directory
+    Validate { path: Option<PathBuf> },
+    /// Run a capability in an isolated git worktree
+    Run {
+        name: String,
+        #[arg(short = 'i', long = "input", action = ArgAction::Append)]
+        input: Vec<String>,
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        #[arg(long)]
+        in_place: bool,
+    },
+    /// Resume a run waiting for an agent artifact or human answer
+    Resume {
+        run: PathBuf,
+        #[arg(long)]
+        artifacts: Option<PathBuf>,
+        #[arg(long)]
+        answer: Option<PathBuf>,
+        #[arg(long)]
+        retry: bool,
     },
 }

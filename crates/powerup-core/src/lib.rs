@@ -40,9 +40,12 @@ pub use capability::{
     WorkflowSpec,
 };
 pub use capability::{
-    CapabilityDiscovery, CapabilityProblem, CapabilityStore, Evidence, EvidenceArtifact,
-    EvidenceCheck, EvidenceStatus, LoadedCapability, capability_manifest_issues,
-    tool_permission_issues, validate_capability,
+    CapabilityDiscovery, CapabilityOutcome, CapabilityProblem, CapabilityRunOptions,
+    CapabilityStore, Evidence, EvidenceArtifact, EvidenceCheck, EvidenceStatus, LoadedCapability,
+    ResumeInput, RunPaths, RunState, RunStatus, StepState, StepStatus, build_evidence,
+    capability_manifest_issues, create_run, evidence_passes, load_state, resume_capability,
+    run_capability, save_state, tool_permission_issues, validate_capability, write_change_patch,
+    write_evidence,
 };
 pub use catalog::{Catalog, CatalogEntry, CatalogProblem};
 pub use doc::{DocError, PowerupDoc, SkillFrontmatter};

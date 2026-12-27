@@ -821,7 +821,7 @@ fn json_is_rejected_for_commands_without_json_output() {
         .assert()
         .code(1)
         .stderr(predicate::str::contains(
-            "--json is supported by new, list, catalog, show, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor",
+            "--json is supported by new, list, catalog, show, tool, blueprint, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor",
         ));
 }
 
@@ -1675,4 +1675,553 @@ fn graph_command_resolves_edges_and_checks_the_catalog() {
         .assert()
         .code(1)
         .stdout(predicate::str::contains("nowhere"));
+}
+
+#[test]
+fn flow_needs_are_exposed_and_executed_through_the_cli() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("powerups").join("parallel-flow");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: parallel-flow\nversion: 0.1.0\ndescription: Parallel flow\nkind: flow\nflow:\n  steps:\n    - id: first\n      needs: []\n      command: \"echo first\"\n    - id: second\n      needs: []\n      command: \"echo second\"\n    - id: join\n      needs: [first, second]\n      command: \"echo joined\"\n  output: \"{{steps.join.stdout}}\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("POWERUP.md"),
+        "# parallel-flow\n\nA parallel flow.\n",
+    )
+    .unwrap();
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "plan", "parallel-flow"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let plan: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(plan["dynamic"], true);
+    assert_eq!(
+        plan["steps"][2]["needs"],
+        serde_json::json!(["first", "second"])
+    );
+    let steps = plan["steps"].as_array().unwrap();
+    assert_eq!(steps[0]["needs"], serde_json::json!([]));
+
+    sandbox
+        .cmd()
+        .args(["run", "parallel-flow"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("joined"));
+}
+
+#[test]
+fn creates_lists_runs_and_validates_skill_tools() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["new", "toolbox", "--skill"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args([
+            "tool",
+            "new",
+            "toolbox",
+            "lookup",
+            "--description",
+            "Look up a term",
+            "--command",
+            "echo looked up {{query}}",
+            "--input",
+            "query:string:required",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "created internal tool toolbox__lookup",
+        ));
+
+    sandbox
+        .cmd()
+        .args(["tool", "list", "toolbox"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("lookup"))
+        .stdout(predicate::str::contains("Look up a term"));
+
+    sandbox
+        .cmd()
+        .args(["tool", "run", "toolbox", "lookup", "--input", "query=rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("looked up rust"));
+
+    sandbox
+        .cmd()
+        .args(["validate", "toolbox"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"));
+
+    let output = sandbox
+        .cmd()
+        .args(["--json", "tool", "show", "toolbox", "lookup"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["call"], "toolbox__lookup");
+    assert_eq!(payload["inputs"][0]["required"], true);
+}
+
+#[test]
+fn validate_reports_invalid_internal_tools() {
+    let sandbox = Sandbox::new();
+    let root = sandbox.project().join("broken-skill");
+    let tool = root.join("tools").join("broken");
+    fs::create_dir_all(&tool).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: broken-skill\nversion: 0.1.0\ndescription: Has a broken tool\nkind: skill\n",
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), "# broken-skill\n").unwrap();
+    fs::write(tool.join("powerup.yaml"), "name: [bad\n").unwrap();
+    fs::write(tool.join("POWERUP.md"), "# broken\n").unwrap();
+
+    sandbox
+        .cmd()
+        .args(["validate", "broken-skill"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("internal tool `broken`"));
+}
+
+#[test]
+fn checked_in_skill_toolbox_example_validates_and_runs_its_tools() {
+    let sandbox = Sandbox::new();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("examples")
+        .join("skill-toolbox");
+
+    sandbox
+        .cmd()
+        .args(["validate", example.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("is valid"));
+
+    sandbox
+        .cmd()
+        .args([
+            "tool",
+            "run",
+            example.to_str().unwrap(),
+            "lookup",
+            "--input",
+            "query=Rust",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("looked up: Rust"));
+
+    sandbox
+        .cmd()
+        .args(["tool", "run", example.to_str().unwrap(), "repo-check"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("toolbelt-ready"))
+        .stdout(predicate::str::contains("checks-complete"));
+}
+
+#[test]
+fn blueprint_list_and_show_expose_deep_templates() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args(["blueprint", "list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("6 blueprint(s)"))
+        .stdout(predicate::str::contains("research-desk"))
+        .stdout(predicate::str::contains("release-conductor"));
+
+    sandbox
+        .cmd()
+        .args(["blueprint", "list", "--category", "security"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("security-sweep"))
+        .stdout(predicate::str::contains("research-desk").not());
+
+    sandbox
+        .cmd()
+        .args(["blueprint", "show", "research-desk"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Research Desk"))
+        .stdout(predicate::str::contains("tools/scout/powerup.yaml"))
+        .stdout(predicate::str::contains("depth"))
+        .stdout(predicate::str::contains("quick, deep, exhaustive"));
+}
+
+#[test]
+fn blueprint_create_renders_a_valid_runnable_skill() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args([
+            "blueprint",
+            "create",
+            "research-desk",
+            "team-research",
+            "--set",
+            "depth=exhaustive",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("created research-desk"))
+        .stdout(predicate::str::contains("powerups   4"));
+
+    let root = sandbox.project().join("team-research");
+    assert!(root.join("powerup.yaml").is_file());
+    assert!(root.join("references/evidence-ledger.md").is_file());
+    assert!(root.join("tools/scout/tests/scout.yaml").is_file());
+    assert!(
+        fs::read_to_string(root.join("POWERUP.md"))
+            .unwrap()
+            .contains("exhaustive")
+    );
+
+    sandbox
+        .cmd()
+        .args(["validate", "team-research"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["tool", "list", "team-research"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("scout"))
+        .stdout(predicate::str::contains("ledger"))
+        .stdout(predicate::str::contains("brief"));
+
+    sandbox
+        .cmd()
+        .args([
+            "tool",
+            "run",
+            "team-research",
+            "scout",
+            "--input",
+            "question=Will this ship?",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("question=Will this ship?"));
+
+    sandbox
+        .cmd()
+        .args(["test", "team-research/tools/scout"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 passed"));
+}
+
+#[test]
+fn blueprint_create_is_guarded_against_typos_and_overwrites() {
+    let sandbox = Sandbox::new();
+
+    sandbox
+        .cmd()
+        .args([
+            "blueprint",
+            "create",
+            "content-foundry",
+            "editorial",
+            "--set",
+            "typo=value",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("unknown blueprint variable"));
+
+    sandbox
+        .cmd()
+        .args(["blueprint", "create", "content-foundry", "editorial"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args(["blueprint", "create", "content-foundry", "editorial"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("already exists"))
+        .stderr(predicate::str::contains("--force"));
+
+    sandbox
+        .cmd()
+        .args([
+            "blueprint",
+            "create",
+            "content-foundry",
+            "editorial",
+            "--force",
+        ])
+        .assert()
+        .success();
+}
+
+#[test]
+fn blueprint_create_builds_a_suite_and_json_reports_it() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .cmd()
+        .args([
+            "blueprint",
+            "create",
+            "release-conductor",
+            "ship-lab",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["name"], "ship-lab");
+    assert_eq!(value["shape"], "suite");
+    assert!(value["powerups"].as_array().unwrap().len() >= 4);
+
+    let suite = sandbox.project().join("ship-lab");
+    assert!(suite.join(".mcp.json").is_file());
+    assert!(
+        suite
+            .join("powerups/release-conductor/tools/checklist/tests/checklist.yaml")
+            .is_file()
+    );
+
+    sandbox
+        .cmd()
+        .args(["validate", "ship-lab/powerups/release-conductor"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args([
+            "run",
+            "ship-lab/powerups/release-gate",
+            "--input",
+            "version=1.4.0",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("release=1.4.0"))
+        .stdout(predicate::str::contains(
+            "ship-only-if-evidence-complete-and-rollback-ready",
+        ));
+}
+
+fn init_capability_git(project: &Path) {
+    std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(project)
+        .status()
+        .unwrap();
+    fs::write(project.join("README.md"), "demo\n").unwrap();
+    std::process::Command::new("git")
+        .args(["add", "."])
+        .current_dir(project)
+        .status()
+        .unwrap();
+    std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "-qm",
+            "init",
+        ])
+        .current_dir(project)
+        .status()
+        .unwrap();
+}
+
+fn write_capability_fixture(project: &Path, valid_doc: bool) -> PathBuf {
+    let dir = project.join("capabilities/demo");
+    fs::create_dir_all(dir.join("tools/record")).unwrap();
+    fs::write(
+        dir.join("capability.yaml"),
+        r#"
+schema: 1
+id: demo
+version: 0.1.0
+domain: engineering-foundations
+title: Demo Capability
+description: A capability used by CLI tests.
+inputs:
+  - name: task
+    type: string
+    required: true
+outputs:
+  - name: result
+    type: text
+permissions:
+  filesystem: workspace
+  network: false
+  commands: [echo]
+quality:
+  rubric: rubric.md
+  min_score: 80
+  required_evidence: [record, implement]
+workflow:
+  steps:
+    - id: record
+      tool: record
+      inputs:
+        note: "{{task}}"
+    - id: implement
+      mode: agent
+      handoff: implementation
+      needs: [record]
+evals:
+  - id: awaiting-agent
+    workspace: evals/awaiting-agent
+    expect: awaiting-agent
+"#,
+    )
+    .unwrap();
+    if valid_doc {
+        fs::write(
+            dir.join("CAPABILITY.md"),
+            "# demo\n\nA CLI test capability.\n",
+        )
+        .unwrap();
+    }
+    fs::write(
+        dir.join("tools/record/powerup.yaml"),
+        r#"
+name: record
+version: 0.1.0
+description: Record.
+inputs:
+  - name: note
+    type: string
+    required: true
+run:
+  command: "echo recorded {{note}}"
+"#,
+    )
+    .unwrap();
+    fs::write(dir.join("tools/record/POWERUP.md"), "# record\n").unwrap();
+    dir
+}
+
+#[test]
+fn capability_list_show_and_validate_work() {
+    let sandbox = Sandbox::new();
+    write_capability_fixture(sandbox.project(), true);
+
+    sandbox
+        .cmd()
+        .args(["capability", "list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("demo"));
+
+    sandbox
+        .cmd()
+        .args(["capability", "show", "demo"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Demo Capability"))
+        .stdout(predicate::str::contains("A CLI test capability."));
+
+    sandbox
+        .cmd()
+        .args(["capability", "validate", "capabilities/demo"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn capability_run_and_resume_round_trip() {
+    let sandbox = Sandbox::new();
+    init_capability_git(sandbox.project());
+    write_capability_fixture(sandbox.project(), true);
+
+    let output = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "capability",
+            "run",
+            "demo",
+            "--input",
+            "task=test",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let run: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(run["status"], "awaiting-agent");
+    let run_dir = run["runDir"].as_str().unwrap();
+    let run_id = run["runId"].as_str().unwrap();
+    assert!(!run_id.is_empty());
+
+    let artifacts = sandbox.project().join("artifacts");
+    fs::create_dir_all(&artifacts).unwrap();
+    fs::write(artifacts.join("impl.txt"), "done\n").unwrap();
+    let output = sandbox
+        .cmd()
+        .args([
+            "--json",
+            "capability",
+            "resume",
+            run_dir,
+            "--artifacts",
+            artifacts.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let resumed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(resumed["status"], "passed");
+    assert!(Path::new(resumed["evidencePath"].as_str().unwrap()).is_file());
+}
+
+#[test]
+fn capability_validate_reports_errors_with_nonzero_exit() {
+    let sandbox = Sandbox::new();
+    write_capability_fixture(sandbox.project(), false);
+    sandbox
+        .cmd()
+        .args(["capability", "validate", "capabilities/demo"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("CAPABILITY.md"));
 }

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use powerup_core::model::value_to_string;
-use powerup_core::{InputSpec, LoadedPowerup, Store};
+use powerup_core::{InputSpec, LoadedPowerup, Store, discover_tools};
 use serde_json::json;
 
 use crate::style::Printer;
@@ -8,6 +8,11 @@ use crate::util;
 
 pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Result<u8> {
     let powerup = store.resolve(name)?;
+
+    let tool_discovery = powerup
+        .manifest()
+        .is_skill()
+        .then(|| discover_tools(&powerup));
 
     if json_output {
         util::print_json(&json!({
@@ -22,6 +27,21 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
             "docPath": powerup.doc_path().display().to_string(),
             "manifest": powerup.manifest(),
             "documentation": powerup.doc(),
+            "tools": tool_discovery.as_ref().map(|discovery| {
+                discovery.tools.iter().map(|tool| json!({
+                    "name": tool.name(),
+                    "call": tool.call_name(),
+                    "description": tool.powerup.description(),
+                    "kind": tool.powerup.manifest().kind.as_str(),
+                    "path": tool.powerup.root().display().to_string(),
+                })).collect::<Vec<_>>()
+            }).unwrap_or_default(),
+            "toolProblems": tool_discovery.as_ref().map(|discovery| {
+                discovery.problems.iter().map(|problem| json!({
+                    "path": problem.path.display().to_string(),
+                    "error": problem.error.to_string(),
+                })).collect::<Vec<_>>()
+            }).unwrap_or_default(),
         }))?;
         return Ok(0);
     }
@@ -59,6 +79,29 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
     );
 
     print_inputs(powerup.inputs(), printer);
+    if let Some(discovery) = &tool_discovery {
+        field(printer, "Tools", discovery.tools.len());
+        for tool in &discovery.tools {
+            outln!(
+                "    {}  {}{}",
+                printer.accent(tool.call_name()),
+                printer.dim(tool.powerup.manifest().kind.as_str()),
+                if tool.powerup.description().is_empty() {
+                    String::new()
+                } else {
+                    format!("  {}", tool.powerup.description())
+                }
+            );
+        }
+        for problem in &discovery.problems {
+            errln!(
+                "{} could not load tool {}: {}",
+                printer.yellow("warning:"),
+                problem.path.display(),
+                problem.error
+            );
+        }
+    }
     field(
         printer,
         "Command",
@@ -104,8 +147,14 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
                     ))
                 )
             });
+            let needs = step
+                .needs
+                .as_ref()
+                .filter(|needs| !needs.is_empty())
+                .map(|needs| format!("  {}", printer.dim(format!("needs {}", needs.join(", ")))))
+                .unwrap_or_default();
             outln!(
-                "    {}  {}{}{}",
+                "    {}  {}{}{}{}",
                 printer.accent(&step.id),
                 target,
                 if step.description.is_empty() {
@@ -113,6 +162,7 @@ pub fn run(store: &Store, name: &str, printer: Printer, json_output: bool) -> Re
                 } else {
                     format!("  {}", printer.dim(&step.description))
                 },
+                needs,
                 retry
             );
         }

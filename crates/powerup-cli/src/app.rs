@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::Result;
 use powerup_core::{Paths, Store};
 
-use crate::cli::{Cli, Command, ExportCommand, ImportCommand, KeyCommand};
+use crate::cli::{Cli, Command, ExportCommand, ImportCommand, KeyCommand, ToolCommand};
 use crate::commands;
 use crate::style::Printer;
 use crate::util;
@@ -19,6 +19,9 @@ pub async fn run(cli: Cli) -> Result<u8> {
                 | Command::List { .. }
                 | Command::Catalog { .. }
                 | Command::Show { .. }
+                | Command::Tool { .. }
+                | Command::Blueprint { .. }
+                | Command::Capability { .. }
                 | Command::Validate { .. }
                 | Command::Build { .. }
                 | Command::Test { .. }
@@ -36,7 +39,7 @@ pub async fn run(cli: Cli) -> Result<u8> {
         )
     {
         anyhow::bail!(
-            "--json is supported by new, list, catalog, show, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor"
+            "--json is supported by new, list, catalog, show, tool, blueprint, capability, run, graph, plan, validate, build, test, pack, install, verify, search, key, sign, integrate and doctor"
         );
     }
 
@@ -72,6 +75,46 @@ pub async fn run(cli: Cli) -> Result<u8> {
             let store = open_store()?;
             commands::show::run(&store, &name, printer, json)
         }
+        Command::Tool { command } => {
+            let store = open_store()?;
+            match command {
+                ToolCommand::List { skill } => commands::tool::list(&store, &skill, printer, json),
+                ToolCommand::Show { skill, tool } => {
+                    commands::tool::show(&store, &skill, &tool, printer, json)
+                }
+                ToolCommand::Run {
+                    skill,
+                    tool,
+                    input,
+                    sandbox,
+                } => {
+                    let inputs = util::parse_inputs(&input)?;
+                    commands::tool::run(&store, &skill, &tool, inputs, sandbox, printer, json).await
+                }
+                ToolCommand::New {
+                    skill,
+                    name,
+                    description,
+                    command,
+                    input,
+                    force,
+                } => commands::tool::new(
+                    &store,
+                    &skill,
+                    &name,
+                    description.as_deref(),
+                    command.as_deref(),
+                    &input,
+                    force,
+                    printer,
+                    json,
+                ),
+            }
+        }
+        Command::Blueprint { command } => commands::blueprint::run(command, printer, json),
+
+        Command::Capability { command } => commands::capability::run(command, printer, json).await,
+
         Command::Validate { path } => {
             let path = path.unwrap_or_else(|| Path::new(".").to_path_buf());
             commands::validate::run(&path, printer, json)
