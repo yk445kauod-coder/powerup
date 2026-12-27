@@ -1,6 +1,7 @@
 //! Capability manifests, discovery, validation and runtime state.
 
 pub mod model;
+pub mod run;
 pub mod store;
 pub mod validate;
 
@@ -9,6 +10,10 @@ pub use model::{
     CapabilityEval, CapabilityManifest, CapabilityPermissions, CapabilityStep, EvalExpectation,
     FilesystemScope, Maturity, OutputKind, OutputSpec, PlaybookSpec, QualityGate, StepMode,
     WorkflowSpec,
+};
+pub use run::{
+    CapabilityRunOptions, RunPaths, RunState, RunStatus, StepState, StepStatus, create_run,
+    load_state, save_state,
 };
 pub use store::{CapabilityDiscovery, CapabilityProblem, CapabilityStore, LoadedCapability};
 pub use validate::{capability_manifest_issues, tool_permission_issues, validate_capability};

@@ -135,6 +135,9 @@ pub enum Error {
     #[error("capability `{name}` was not found; searched: {searched}")]
     CapabilityNotFound { name: String, searched: String },
 
+    #[error("capability run failed: {message}")]
+    CapabilityRun { message: String },
+
     #[error("powerup `{name}` is already installed at `{path}`; use `--force` to replace it")]
     InstallExists { name: String, path: PathBuf },
 
