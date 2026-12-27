@@ -18,6 +18,19 @@ All notable changes to Powerup are documented here. The format follows
   `run-capability` and `resume-capability`.
 - `examples/capability-demo` proves tool execution, handoff, resume and evidence.
 
+### Hardened
+
+- Capability inputs now resolve defaults, reject unknown names and enforce
+  required/typed values before any mutation.
+- Runs canonicalize their workspace and capability root, guard against manifest
+  drift, reject unsafe step ids, require at least one agent artifact, and
+  propagate human answers to later step templates.
+- Tool steps enforce capability permission limits and per-step timeouts.
+- Change patches use a temporary git index, so `--in-place` runs no longer
+  stage the user's files.
+- `capability resume --retry` re-runs failed steps; resume errors persist a
+  failed state instead of leaving a stuck running run.
+
 ## [0.17.0] - 2026-12-25
 
 ### Added

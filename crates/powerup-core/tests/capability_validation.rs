@@ -118,3 +118,20 @@ fn accepts_a_valid_capability_with_a_tool() {
     let report = validate_capability(&dir).unwrap();
     assert!(report.is_valid(), "{report}");
 }
+
+#[test]
+fn rejects_unsafe_step_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = write_capability(temp.path(), &tool_yaml(""));
+    let manifest = dir.join("capability.yaml");
+    let text = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("    - id: record", "    - id: ../../pwn");
+    fs::write(&manifest, text).unwrap();
+    let report = validate_capability(&dir).unwrap();
+    assert!(
+        report
+            .errors()
+            .any(|issue| issue.message.contains("safe single path component"))
+    );
+}

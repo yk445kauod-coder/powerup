@@ -144,16 +144,33 @@ pub fn write_evidence(paths: &RunPaths, evidence: &Evidence) -> Result<()> {
 }
 
 pub fn write_change_patch(paths: &RunPaths, worktree: &Path) -> Result<PathBuf> {
-    let add = Command::new("git")
-        .arg("-C")
-        .arg(worktree)
-        .args(["add", "-N", "."])
-        .output()
-        .map_err(|source| Error::Spawn {
-            program: "git".to_owned(),
-            source,
-        })?;
+    let index = paths.run_dir.join("patch.index");
+    let _ = fs::remove_file(&index);
+    let run = |args: &[&str]| {
+        Command::new("git")
+            .arg("-C")
+            .arg(worktree)
+            .env("GIT_INDEX_FILE", &index)
+            .args(args)
+            .output()
+            .map_err(|source| Error::Spawn {
+                program: "git".to_owned(),
+                source,
+            })
+    };
+    let read_tree = run(&["read-tree", "HEAD"])?;
+    if !read_tree.status.success() {
+        let _ = fs::remove_file(&index);
+        return Err(Error::CapabilityRun {
+            message: format!(
+                "could not prepare the change patch: {}",
+                String::from_utf8_lossy(&read_tree.stderr).trim()
+            ),
+        });
+    }
+    let add = run(&["add", "-N", "."])?;
     if !add.status.success() {
+        let _ = fs::remove_file(&index);
         return Err(Error::CapabilityRun {
             message: format!(
                 "could not stage capability changes: {}",
@@ -161,15 +178,8 @@ pub fn write_change_patch(paths: &RunPaths, worktree: &Path) -> Result<PathBuf> 
             ),
         });
     }
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(worktree)
-        .args(["diff", "--binary"])
-        .output()
-        .map_err(|source| Error::Spawn {
-            program: "git".to_owned(),
-            source,
-        })?;
+    let output = run(&["diff", "--binary"])?;
+    let _ = fs::remove_file(&index);
     if !output.status.success() {
         return Err(Error::CapabilityRun {
             message: format!(

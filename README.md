@@ -344,9 +344,13 @@ directory. Resume it with the agent's artifacts:
 
 ```sh
 powerup capability resume .powerup/runs/<run-id> --artifacts ./artifacts
+powerup capability resume .powerup/runs/<run-id> --retry
 ```
 
-The run finishes with `evidence.json` and `change.patch`. See
+`--retry` re-runs a failed step after you fix the tool or its inputs. A
+`--in-place` run uses the current workspace instead of an isolated worktree; it
+keeps the real git index untouched and still writes `evidence.json` and
+`change.patch`. The run finishes with those files. See
 `examples/capability-demo` for the complete loop.
 
 ## Deep blueprints

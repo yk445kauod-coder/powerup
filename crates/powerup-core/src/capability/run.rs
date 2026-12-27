@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +12,7 @@ use crate::error::{Error, Result};
 use crate::model::value_to_string;
 use crate::runner::{InputValues, RunOptions, run_powerup};
 use crate::template::render_value;
+use crate::validate::Severity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -50,6 +51,8 @@ pub struct StepState {
     pub stderr: String,
     pub artifacts: Vec<PathBuf>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub answers: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +92,9 @@ pub fn create_run(
     capability: &LoadedCapability,
     options: CapabilityRunOptions,
 ) -> Result<(RunPaths, RunState)> {
-    let start_head = git_stdout(&options.workspace, &["rev-parse", "HEAD"])?;
+    let workspace = canonicalize(&options.workspace)?;
+    let capability_root = canonicalize(capability.root())?;
+    let start_head = git_stdout(&workspace, &["rev-parse", "HEAD"])?;
     let run_id = format!(
         "run-{}-{}",
         SystemTime::now()
@@ -100,16 +105,12 @@ pub fn create_run(
             .as_nanos(),
         std::process::id()
     );
-    let run_dir = options
-        .workspace
-        .join(".powerup")
-        .join("runs")
-        .join(&run_id);
+    let run_dir = workspace.join(".powerup").join("runs").join(&run_id);
     fs::create_dir_all(&run_dir).map_err(|source| Error::CreateDir {
         path: run_dir.clone(),
         source,
     })?;
-    let ignore_path = options.workspace.join(".powerup").join(".gitignore");
+    let ignore_path = workspace.join(".powerup").join(".gitignore");
     if !ignore_path.exists() {
         fs::write(&ignore_path, "runs/\n").map_err(|source| Error::Write {
             path: ignore_path,
@@ -122,7 +123,7 @@ pub fn create_run(
         let worktree_text = worktree.to_string_lossy();
         let output = Command::new("git")
             .arg("-C")
-            .arg(&options.workspace)
+            .arg(&workspace)
             .args(["worktree", "add", "--detach", &worktree_text, &start_head])
             .output()
             .map_err(|source| Error::Spawn {
@@ -140,7 +141,7 @@ pub fn create_run(
         }
         worktree
     } else {
-        options.workspace.clone()
+        workspace.clone()
     };
 
     let paths = RunPaths {
@@ -156,8 +157,8 @@ pub fn create_run(
         run_id,
         capability_id: capability.id().to_owned(),
         capability_version: capability.manifest().version.clone(),
-        capability_root: capability.root().to_path_buf(),
-        workspace: options.workspace,
+        capability_root,
+        workspace,
         worktree,
         start_head,
         status: RunStatus::Created,
@@ -221,6 +222,7 @@ fn initial_steps(manifest: &CapabilityManifest) -> Vec<StepState> {
                     stderr: String::new(),
                     artifacts: Vec::new(),
                     error: None,
+                    answers: BTreeMap::new(),
                 })
                 .collect()
         })
@@ -292,20 +294,9 @@ pub async fn run_capability(
 ) -> Result<CapabilityOutcome> {
     let (paths, mut state) = create_run(capability, options)?;
     if capability.manifest().workflow.is_none() {
-        let handoff = paths.run_dir.join("handoff.json");
-        write_json(
-            &handoff,
-            &serde_json::json!({
-                "kind": "playbook",
-                "handoff": capability.manifest().id,
-            }),
-        )?;
-        state.status = RunStatus::AwaitingAgent;
-        save_state(&paths, &state)?;
-        return Ok(CapabilityOutcome {
-            paths,
-            state,
-            evidence_path: None,
+        return Err(Error::CapabilityRun {
+            message: "this capability has a playbook but no workflow; run it with an agent using CAPABILITY.md"
+                .to_owned(),
         });
     }
     if let Err(error) = execute_workflow(capability, &paths, &mut state, 0).await {
@@ -324,6 +315,7 @@ pub async fn run_capability(
 pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<CapabilityOutcome> {
     let (paths, mut state) = load_state(run_dir)?;
     let capability = LoadedCapability::load(&state.capability_root)?;
+    ensure_workflow_matches(&capability, &state)?;
     let mut start = None;
     if input.retry
         && let Some(index) = state
@@ -372,7 +364,7 @@ pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<Cap
                         message: format!("human handoff `{step_id}` needs --answer"),
                     });
                 };
-                copy_answers(&answers, &paths.run_dir, &step_id)?;
+                state.steps[index].answers = copy_answers(&answers, &paths.run_dir, &step_id)?;
                 state.steps[index].status = StepStatus::Succeeded;
             }
             _ => {}
@@ -382,8 +374,20 @@ pub async fn resume_capability(run_dir: &Path, input: ResumeInput) -> Result<Cap
         save_state(&paths, &state)?;
         start = Some(index + 1);
     }
-    execute_workflow(&capability, &paths, &mut state, start.unwrap_or(0)).await?;
-    let evidence_path = finalize_run(&capability, &paths, &mut state)?;
+    if let Err(error) = execute_workflow(&capability, &paths, &mut state, start.unwrap_or(0)).await
+    {
+        state.status = RunStatus::Failed;
+        save_state(&paths, &state)?;
+        return Err(error);
+    }
+    let evidence_path = match finalize_run(&capability, &paths, &mut state) {
+        Ok(path) => path,
+        Err(error) => {
+            state.status = RunStatus::Failed;
+            save_state(&paths, &state)?;
+            return Err(error);
+        }
+    };
     Ok(CapabilityOutcome {
         paths,
         state,
@@ -406,6 +410,12 @@ async fn execute_workflow(
             values.insert(
                 format!("steps.{}.stdout", step_state.id),
                 step_state.stdout.clone(),
+            );
+        }
+        for (key, value) in &step_state.answers {
+            values.insert(
+                format!("steps.{}.answers.{}", step_state.id, key),
+                value.clone(),
             );
         }
     }
@@ -431,6 +441,7 @@ async fn execute_workflow(
         }
         state.status = RunStatus::Running;
         state.steps[index].status = StepStatus::Running;
+        state.steps[index].attempts = state.steps[index].attempts.saturating_add(1);
         state.updated_at = now_secs()?;
         save_state(paths, state)?;
 
@@ -446,6 +457,22 @@ async fn execute_workflow(
                     .join(crate::tools::TOOLS_DIR)
                     .join(tool_name);
                 let tool = crate::validate::LoadedPowerup::load(&tool_root)?;
+                let permission_issues = crate::capability::validate::tool_permission_issues(
+                    &capability.manifest().permissions,
+                    tool.manifest(),
+                    &tool_root.join(crate::model::MANIFEST_FILE),
+                );
+                if let Some(issue) = permission_issues
+                    .iter()
+                    .find(|issue| issue.severity == Severity::Error)
+                {
+                    state.steps[index].status = StepStatus::Failed;
+                    state.steps[index].error = Some(issue.message.clone());
+                    state.status = RunStatus::Failed;
+                    state.updated_at = now_secs()?;
+                    save_state(paths, state)?;
+                    return Ok(());
+                }
                 let mut rendered = BTreeMap::new();
                 for (key, value) in &step.inputs {
                     let value = render_value(value, &values).map_err(|error| Error::Template {
@@ -459,8 +486,28 @@ async fn execute_workflow(
                     cwd: Some(paths.worktree.clone()),
                     sandbox: false,
                 };
-                match run_powerup(&tool, tool_options).await {
-                    Ok(outcome) => {
+                let timeout = Duration::from_secs(step.timeout_seconds.unwrap_or(300));
+                match tokio::time::timeout(timeout, run_powerup(&tool, tool_options)).await {
+                    Err(_) => {
+                        state.steps[index].status = StepStatus::Failed;
+                        state.steps[index].error = Some(format!(
+                            "tool `{tool_name}` timed out after {} seconds",
+                            timeout.as_secs()
+                        ));
+                        state.status = RunStatus::Failed;
+                        state.updated_at = now_secs()?;
+                        save_state(paths, state)?;
+                        return Ok(());
+                    }
+                    Ok(Err(error)) => {
+                        state.steps[index].status = StepStatus::Failed;
+                        state.steps[index].error = Some(error.to_string());
+                        state.status = RunStatus::Failed;
+                        state.updated_at = now_secs()?;
+                        save_state(paths, state)?;
+                        return Ok(());
+                    }
+                    Ok(Ok(outcome)) => {
                         let stdout = outcome.stdout.clone().unwrap_or_default();
                         let stderr = outcome.stderr.clone().unwrap_or_default();
                         state.steps[index].stdout = stdout.clone();
@@ -484,14 +531,6 @@ async fn execute_workflow(
                             save_state(paths, state)?;
                             return Ok(());
                         }
-                    }
-                    Err(error) => {
-                        state.steps[index].status = StepStatus::Failed;
-                        state.steps[index].error = Some(error.to_string());
-                        state.status = RunStatus::Failed;
-                        state.updated_at = now_secs()?;
-                        save_state(paths, state)?;
-                        return Ok(());
                     }
                 }
             }
@@ -541,6 +580,11 @@ fn write_handoff(
 }
 
 fn copy_artifacts(source: &Path, run_dir: &Path, step_id: &str) -> Result<Vec<PathBuf>> {
+    if !crate::capability::model::is_safe_component(step_id) {
+        return Err(Error::CapabilityRun {
+            message: format!("step id `{step_id}` is not a safe path component"),
+        });
+    }
     let target = run_dir.join("artifacts").join(step_id);
     fs::create_dir_all(&target).map_err(|source| Error::CreateDir {
         path: target.clone(),
@@ -566,7 +610,12 @@ fn copy_artifacts(source: &Path, run_dir: &Path, step_id: &str) -> Result<Vec<Pa
             });
         }
         if !file_type.is_file() {
-            continue;
+            return Err(Error::CapabilityRun {
+                message: format!(
+                    "artifact `{}` must be a regular file",
+                    entry.path().display()
+                ),
+            });
         }
         let name = entry.file_name();
         if name.to_string_lossy().contains('/') || name.to_string_lossy().contains('\\') {
@@ -582,10 +631,20 @@ fn copy_artifacts(source: &Path, run_dir: &Path, step_id: &str) -> Result<Vec<Pa
         })?;
         copied.push(destination);
     }
+    if copied.is_empty() {
+        return Err(Error::CapabilityRun {
+            message: format!("agent handoff `{step_id}` requires at least one artifact"),
+        });
+    }
     Ok(copied)
 }
 
-fn copy_answers(source: &Path, run_dir: &Path, step_id: &str) -> Result<PathBuf> {
+fn copy_answers(source: &Path, run_dir: &Path, step_id: &str) -> Result<BTreeMap<String, String>> {
+    if !crate::capability::model::is_safe_component(step_id) {
+        return Err(Error::CapabilityRun {
+            message: format!("step id `{step_id}` is not a safe path component"),
+        });
+    }
     let text = fs::read_to_string(source).map_err(|error| Error::Read {
         path: source.to_path_buf(),
         source: error,
@@ -594,10 +653,15 @@ fn copy_answers(source: &Path, run_dir: &Path, step_id: &str) -> Result<PathBuf>
         serde_json::from_str(&text).map_err(|error| Error::CapabilityRun {
             message: format!("answers must be a JSON object: {error}"),
         })?;
-    if !value.is_object() {
-        return Err(Error::CapabilityRun {
-            message: "answers must be a JSON object".to_owned(),
-        });
+    let object = value.as_object().ok_or_else(|| Error::CapabilityRun {
+        message: "answers must be a JSON object".to_owned(),
+    })?;
+    let mut answers = BTreeMap::new();
+    for (key, value) in object {
+        let text = value.as_str().ok_or_else(|| Error::CapabilityRun {
+            message: format!("answer `{key}` must be a string"),
+        })?;
+        answers.insert(key.clone(), text.to_owned());
     }
     let target = run_dir.join("answers").join(format!("{step_id}.json"));
     if let Some(parent) = target.parent() {
@@ -610,7 +674,7 @@ fn copy_answers(source: &Path, run_dir: &Path, step_id: &str) -> Result<PathBuf>
         path: target.clone(),
         source: error,
     })?;
-    Ok(target)
+    Ok(answers)
 }
 
 fn write_json(path: &Path, value: &serde_json::Value) -> Result<()> {
@@ -660,6 +724,39 @@ fn finalize_run(
     state.updated_at = now_secs()?;
     save_state(paths, state)?;
     Ok(Some(paths.evidence_path.clone()))
+}
+
+fn canonicalize(path: &Path) -> Result<PathBuf> {
+    fs::canonicalize(path).map_err(|source| Error::CapabilityRun {
+        message: format!("cannot resolve `{}`: {source}", path.display()),
+    })
+}
+
+fn ensure_workflow_matches(capability: &LoadedCapability, state: &RunState) -> Result<()> {
+    let expected = capability
+        .manifest()
+        .workflow
+        .as_ref()
+        .map(|workflow| {
+            workflow
+                .steps
+                .iter()
+                .map(|step| step.id.as_str())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let actual = state
+        .steps
+        .iter()
+        .map(|step| step.id.as_str())
+        .collect::<Vec<_>>();
+    if expected != actual {
+        return Err(Error::CapabilityRun {
+            message: "capability workflow changed since this run started; start a new run"
+                .to_owned(),
+        });
+    }
+    Ok(())
 }
 
 fn resolve_capability_inputs(

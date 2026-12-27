@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::capability::model::{
     CAPABILITY_DOC_FILE, CAPABILITY_MANIFEST_FILE, CapabilityManifest, CapabilityPermissions,
-    FilesystemScope,
+    FilesystemScope, is_safe_component,
 };
 use crate::error::Result;
 use crate::model::{Manifest, Permissions};
@@ -148,7 +148,23 @@ pub fn capability_manifest_issues(
     }
 
     if let Some(workflow) = &manifest.workflow {
+        let mut seen = BTreeSet::new();
         for step in &workflow.steps {
+            if !is_safe_component(&step.id) {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "step id `{}` must be a safe single path component",
+                        step.id
+                    ))
+                    .at(&manifest_path),
+                );
+            }
+            if !seen.insert(step.id.as_str()) {
+                issues.push(
+                    ValidationIssue::error(format!("duplicate step id `{}`", step.id))
+                        .at(&manifest_path),
+                );
+            }
             let Some(tool) = step.tool.as_deref() else {
                 continue;
             };

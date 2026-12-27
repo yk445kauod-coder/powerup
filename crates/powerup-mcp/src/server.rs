@@ -859,7 +859,7 @@ fn initialize_result(params: Option<&Value>) -> Value {
             "title": "Powerup",
             "version": env!("CARGO_PKG_VERSION"),
         },
-        "instructions": "Every powerup is exposed as its own tool; executable powerups run, flows return ordered step results and a final output, and skill powerups return their instructions plus any internal tools under tools/. Skill tools are exposed as `<skill>__<tool>` and can also be listed with `list-tools`, run with `run-tool`, and authored with `create-tool`. Use `powerup` with action `list`, `show`, `plan`, `run`, `test`, `validate` or `verify` to manage the catalog, read POWERUP.md through resources, and load interactive skills through prompts."
+        "instructions": "Every powerup is exposed as its own tool; executable powerups run, flows return ordered step results and a final output, and skill powerups return their instructions plus any internal tools under tools/. Skill tools are exposed as `<skill>__<tool>` and can also be listed with `list-tools`, run with `run-tool`, and authored with `create-tool`. Use `powerup` with action `list`, `show`, `plan`, `run`, `test`, `validate` or `verify` to manage the catalog, and `list-capabilities`, `show-capability`, `validate-capability`, `run-capability` or `resume-capability` for the capability runtime. Read POWERUP.md through resources and load interactive skills through prompts."
     })
 }
 
@@ -867,7 +867,7 @@ fn tool_descriptor() -> Value {
     json!({
         "name": "powerup",
         "title": "Powerup",
-        "description": "List, inspect, plan, validate, test, verify or run a reusable powerup, or scaffold a deep project from a blueprint. Actions: `list` (discover powerups), `show` (return manifest, inputs, flow steps, POWERUP.md and skill tools), `plan` (render what would run), `run` (execute a powerup), `test` (run declarative tests), `validate` (check a directory or manifest), `verify` (check a pack), `list-tools` (list internal tools for a skill), `show-tool` (return one tool's manifest, inputs and full documentation), `run-tool` (run an internal tool immediately), `create-tool` (author a new command tool inside a skill), `list-blueprints` (browse deep templates), `show-blueprint` (inspect a template's inputs and files), and `create-blueprint` (render a skill or suite, validate it, and write it to disk).",
+        "description": "List, inspect, plan, validate, test, verify or run a reusable powerup, scaffold a deep project from a blueprint, or run the capability runtime. Actions: `list` (discover powerups), `show` (return manifest, inputs, flow steps, POWERUP.md and skill tools), `plan` (render what would run), `run` (execute a powerup), `test` (run declarative tests), `validate` (check a directory or manifest), `verify` (check a pack), `list-tools` (list internal tools for a skill), `show-tool` (return one tool's manifest, inputs and full documentation), `run-tool` (run an internal tool immediately), `create-tool` (author a new command tool inside a skill), `list-blueprints` (browse deep templates), `show-blueprint` (inspect a template's inputs and files), `create-blueprint` (render a skill or suite, validate it, and write it to disk), `list-capabilities` (discover capabilities), `show-capability` (return a capability manifest and CAPABILITY.md), `validate-capability` (validate a capability directory), `run-capability` (run a capability in an isolated worktree), and `resume-capability` (attach artifacts or answers to a paused run).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -955,10 +955,42 @@ fn tool_descriptor() -> Value {
                 },
                 "inputs": {
                     "type": "object",
-                    "description": "Input values for plan and run, keyed by declared input name. String, number and boolean values are accepted.",
+                    "description": "Input values for plan, run and run-capability, keyed by declared input name. String, number and boolean values are accepted.",
                     "additionalProperties": {
                         "type": ["string", "number", "boolean", "null"]
                     }
+                },
+                "capability": {
+                    "type": "string",
+                    "description": "Capability id or path for show-capability and validate-capability."
+                },
+                "domain": {
+                    "type": "string",
+                    "description": "Optional domain filter for list-capabilities."
+                },
+                "run": {
+                    "type": "string",
+                    "description": "Run directory returned by run-capability, for resume-capability."
+                },
+                "artifacts": {
+                    "type": "string",
+                    "description": "Directory of agent artifacts for an awaiting-agent resume."
+                },
+                "answer": {
+                    "type": "string",
+                    "description": "JSON file of human answers for an awaiting-human resume."
+                },
+                "retry": {
+                    "type": "boolean",
+                    "description": "Re-run a failed capability step before resuming."
+                },
+                "workspace": {
+                    "type": "string",
+                    "description": "Git workspace for run-capability; defaults to the current project."
+                },
+                "inPlace": {
+                    "type": "boolean",
+                    "description": "Run in the workspace instead of an isolated worktree."
                 }
             },
             "required": ["action"],

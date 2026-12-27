@@ -179,6 +179,21 @@ async fn ping_and_tools_list_work() {
             "resume-capability"
         ])
     );
+    for property in [
+        "capability",
+        "run",
+        "artifacts",
+        "answer",
+        "retry",
+        "workspace",
+        "inPlace",
+        "domain",
+    ] {
+        assert!(
+            tools[0]["inputSchema"]["properties"][property].is_object(),
+            "missing MCP schema property {property}"
+        );
+    }
 }
 
 #[tokio::test]
