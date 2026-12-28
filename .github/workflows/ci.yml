@@ -63,7 +63,11 @@ jobs:
         run: |
           set -euo pipefail
           for dir in examples/*/; do
-            ./target/debug/powerup validate "$dir"
+            if [ -f "$dir/capability.yaml" ]; then
+              ./target/debug/powerup capability validate "$dir"
+            else
+              ./target/debug/powerup validate "$dir"
+            fi
           done
       - name: Validate the Powerup Library
         run: |

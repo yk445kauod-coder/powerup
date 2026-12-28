@@ -727,7 +727,9 @@ fn finalize_run(
 }
 
 fn canonicalize(path: &Path) -> Result<PathBuf> {
-    fs::canonicalize(path).map_err(|source| Error::CapabilityRun {
+    // `canonicalize` returns a verbatim `\\?\` path on Windows, which git
+    // worktrees reject; `absolute` is enough for a stable working directory.
+    std::path::absolute(path).map_err(|source| Error::CapabilityRun {
         message: format!("cannot resolve `{}`: {source}", path.display()),
     })
 }
