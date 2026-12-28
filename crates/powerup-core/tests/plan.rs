@@ -191,3 +191,21 @@ fn includes_retry_policy_in_a_flow_plan() {
     assert_eq!(retry.delay_ms, 50);
     assert!((retry.backoff - 2.5).abs() < f64::EPSILON);
 }
+
+#[test]
+fn includes_explicit_dependencies_in_a_flow_plan() {
+    let root = TempDir::new().unwrap();
+    let dir = write_powerup(
+        &root,
+        "flow",
+        "name: flow\nversion: 0.1.0\ndescription: Test flow\nkind: flow\nflow:\n  steps:\n    - id: first\n      needs: []\n      command: \"echo first\"\n    - id: second\n      needs: [first]\n      command: \"echo second\"\n",
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let plan = plan_powerup(&powerup, InputValues::new(), None).unwrap();
+
+    assert_eq!(plan.steps[0].needs.as_deref(), Some([].as_slice()));
+    assert_eq!(
+        plan.steps[1].needs.as_deref(),
+        Some(["first".to_owned()].as_slice())
+    );
+}

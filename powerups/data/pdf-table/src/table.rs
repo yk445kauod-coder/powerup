@@ -134,8 +134,8 @@ fn table_rows_from_rules(rows: &[Row], rules: &[Rule]) -> Option<Vec<Vec<String>
                 continue;
             }
             let mut column = 0;
-            for index in 1..boundaries.len() {
-                if fragment.x + 2.0 >= boundaries[index] {
+            for (index, boundary) in boundaries.iter().enumerate().skip(1) {
+                if fragment.x + 2.0 >= *boundary {
                     column = index - 1;
                 }
             }
@@ -159,9 +159,7 @@ fn clean_rows(mut output: Vec<Vec<String>>, columns: usize) -> Option<Vec<Vec<St
     {
         output.remove(0);
     }
-    let Some(header) = output.first().cloned() else {
-        return None;
-    };
+    let header = output.first().cloned()?;
     let mut cleaned = vec![header.clone()];
     for values in output.into_iter().skip(1) {
         if values == header || is_summary(&values) {

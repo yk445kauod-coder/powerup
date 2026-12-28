@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
+use predicates::prelude::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -181,4 +182,123 @@ fn mcp_keeps_stdout_clean_when_a_tool_fails() {
 
     let parse_error: Value = serde_json::from_str(lines[1]).unwrap();
     assert_eq!(parse_error["error"]["code"], -32700);
+}
+
+#[test]
+fn mcp_blueprint_actions_list_show_and_create() {
+    let sandbox = Sandbox::new();
+    let stanzas = [
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "cli-test", "version": "1" }
+            }
+        }),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": { "name": "powerup", "arguments": { "action": "list-blueprints" } }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": { "name": "powerup", "arguments": {
+                "action": "show-blueprint",
+                "blueprint": "research-desk"
+            } }
+        }),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": { "name": "powerup", "arguments": {
+                "action": "create-blueprint",
+                "blueprint": "research-desk",
+                "name": "mcp-research",
+                "set": { "depth": "exhaustive" }
+            } }
+        }),
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect::<Vec<_>>()
+    .join("\n")
+        + "\n";
+
+    let mut command = sandbox.cmd();
+    command.arg("mcp").write_stdin(stanzas);
+    let assert = command.assert().success();
+    let output = assert.get_output();
+    let stdout = String::from_utf8(output.stdout.clone()).unwrap();
+    let responses = stdout
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(responses.len(), 4);
+
+    let list_payload: Value = serde_json::from_str(
+        responses[1]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(list_payload["count"], 6);
+    assert!(
+        list_payload["blueprints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|blueprint| blueprint["id"] == "release-conductor")
+    );
+
+    let show_payload: Value = serde_json::from_str(
+        responses[2]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(show_payload["id"], "research-desk");
+    assert_eq!(show_payload["inputs"][0]["name"], "depth");
+
+    let create_payload: Value = serde_json::from_str(
+        responses[3]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(create_payload["name"], "mcp-research");
+    assert_eq!(create_payload["shape"], "skill");
+    assert!(create_payload["powerups"].as_array().unwrap().len() >= 4);
+    assert!(
+        Path::new(create_payload["path"].as_str().unwrap())
+            .join("tools/scout/powerup.yaml")
+            .is_file()
+    );
+
+    sandbox
+        .cmd()
+        .args(["validate", "mcp-research"])
+        .assert()
+        .success();
+
+    sandbox
+        .cmd()
+        .args([
+            "tool",
+            "run",
+            "mcp-research",
+            "scout",
+            "--input",
+            "question=Does MCP create?",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("question=Does MCP create?"));
 }

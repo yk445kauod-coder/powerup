@@ -157,3 +157,28 @@ fn refuses_to_export_into_the_source_directory() {
         "{error}"
     );
 }
+
+#[test]
+fn exports_internal_skill_tools() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("toolbox");
+    fs::create_dir_all(root.join("tools").join("lookup")).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: toolbox\nversion: 0.1.0\ndescription: A toolbox\nkind: skill\n",
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), "# toolbox\n\nUse the tools.\n").unwrap();
+    fs::write(
+        root.join("tools/lookup/powerup.yaml"),
+        "name: lookup\nversion: 0.1.0\ndescription: Look up\nrun:\n  command: echo hi\n",
+    )
+    .unwrap();
+    fs::write(root.join("tools/lookup/POWERUP.md"), "# lookup\n").unwrap();
+
+    let powerup = LoadedPowerup::load(&root).unwrap();
+    let target = temp.path().join("exported");
+    export_skill(&powerup, &target, false).unwrap();
+    assert!(target.join("tools/lookup/powerup.yaml").is_file());
+    assert!(target.join("tools/lookup/POWERUP.md").is_file());
+}

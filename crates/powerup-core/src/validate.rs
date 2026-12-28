@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -286,8 +286,137 @@ impl LoadedPowerup {
 }
 
 /// Validates a directory or a `powerup.yaml` file and returns all findings.
+///
+/// Skill powerups also validate every powerup under `tools/`, so an agent can
+/// trust that a skill's internal tools are loadable before calling them.
 pub fn validate_path(path: &Path) -> Result<ValidationReport> {
-    Ok(inspect(path)?.report())
+    let inspection = inspect(path)?;
+    let mut report = inspection.report();
+    if inspection.manifest.as_ref().is_some_and(Manifest::is_skill) {
+        validate_skill_tools(&inspection.root, &mut report.issues);
+    }
+    Ok(report)
+}
+
+fn validate_skill_tools(root: &Path, issues: &mut Vec<ValidationIssue>) {
+    let tools_dir = root.join(crate::tools::TOOLS_DIR);
+    if let Ok(metadata) = fs::symlink_metadata(&tools_dir)
+        && metadata.file_type().is_symlink()
+    {
+        issues.push(
+            ValidationIssue::error(
+                "internal tools directory must be a real directory, not a symbolic link",
+            )
+            .at(&tools_dir),
+        );
+        return;
+    }
+    let entries = match fs::read_dir(&tools_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            issues.push(
+                ValidationIssue::error(format!("could not read internal tools directory: {error}"))
+                    .at(&tools_dir),
+            );
+            return;
+        }
+    };
+
+    let mut names: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                issues.push(
+                    ValidationIssue::error(format!("could not inspect an internal tool: {error}"))
+                        .at(&tools_dir),
+                );
+                continue;
+            }
+        };
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(error) => {
+                issues.push(
+                    ValidationIssue::error(format!(
+                        "could not inspect internal tool `{}`: {error}",
+                        name.to_string_lossy()
+                    ))
+                    .at(&path),
+                );
+                continue;
+            }
+        };
+        if file_type.is_symlink() {
+            issues.push(
+                ValidationIssue::error(format!(
+                    "internal tool `{}` is a symbolic link; copy the real directory instead",
+                    name.to_string_lossy()
+                ))
+                .at(&path),
+            );
+            continue;
+        }
+        if !file_type.is_dir() {
+            continue;
+        }
+
+        match inspect(&path) {
+            Ok(tool) => {
+                let label = name.to_string_lossy();
+                if let Some(manifest) = &tool.manifest
+                    && manifest.name != label
+                {
+                    issues.push(
+                        ValidationIssue::error(format!(
+                            "internal tool directory `{label}` contains a manifest named `{}`; the directory and tool name must match",
+                            manifest.name
+                        ))
+                        .at(&tool.manifest_path),
+                    );
+                }
+                if tool.manifest.as_ref().is_some_and(Manifest::is_skill) {
+                    issues.push(
+                        ValidationIssue::error(format!(
+                            "internal tool `{label}` must be executable, a flow, or a Wasm powerup, not a skill"
+                        ))
+                        .at(&path),
+                    );
+                }
+                for issue in tool.issues {
+                    let mut issue = issue;
+                    issue.message = format!("internal tool `{label}`: {}", issue.message);
+                    issues.push(issue);
+                }
+                if let Some(manifest) = &tool.manifest
+                    && let Some(first) = names.insert(manifest.name.clone(), path.clone())
+                {
+                    issues.push(
+                        ValidationIssue::error(format!(
+                            "internal tool name `{}` is used by both `{}` and `{}`",
+                            manifest.name,
+                            first.display(),
+                            path.display()
+                        ))
+                        .at(&tool.manifest_path),
+                    );
+                }
+            }
+            Err(error) => issues.push(
+                ValidationIssue::error(format!(
+                    "could not validate internal tool `{}`: {error}",
+                    name.to_string_lossy()
+                ))
+                .at(&path),
+            ),
+        }
+    }
 }
 
 struct Inspection {
@@ -947,19 +1076,71 @@ fn flow_issues(
         return;
     }
 
-    let mut available: BTreeSet<String> = manifest
+    let input_names: BTreeSet<String> = manifest
         .inputs
         .iter()
         .map(|input| input.name.clone())
         .collect();
     let mut seen: BTreeSet<String> = BTreeSet::new();
+    let positions: BTreeMap<String, usize> = flow
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(index, step)| (step.id.clone(), index))
+        .collect();
+    let dependencies: Vec<Vec<usize>> = flow
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(index, step)| match &step.needs {
+            Some(needs) => needs
+                .iter()
+                .filter_map(|name| positions.get(name).copied())
+                .filter(|position| *position < index)
+                .collect(),
+            None if index == 0 => Vec::new(),
+            None => vec![index - 1],
+        })
+        .collect();
 
-    for step in &flow.steps {
+    for (index, step) in flow.steps.iter().enumerate() {
+        let available = flow_step_available(&flow.steps, &input_names, &dependencies, index);
+
         if let Err(reason) = validate_input_name(&step.id) {
             error(format!("step id `{}` is invalid: {reason}", step.id));
         }
         if !seen.insert(step.id.clone()) {
             error(format!("duplicate flow step id `{}`", step.id));
+        }
+        if let Some(needs) = &step.needs {
+            let mut seen_needs: BTreeSet<&str> = BTreeSet::new();
+            for dependency in needs {
+                if dependency == &step.id {
+                    error(format!(
+                        "step `{}` cannot depend on itself in `needs`",
+                        step.id
+                    ));
+                    continue;
+                }
+                if !seen_needs.insert(dependency.as_str()) {
+                    error(format!(
+                        "step `{}` lists dependency `{dependency}` more than once in `needs`",
+                        step.id
+                    ));
+                    continue;
+                }
+                match positions.get(dependency) {
+                    Some(position) if *position >= index => error(format!(
+                        "step `{}` needs `{dependency}`, but a step can only depend on an earlier step",
+                        step.id
+                    )),
+                    Some(_) => {}
+                    None => error(format!(
+                        "step `{}` needs unknown step `{dependency}` in `needs`",
+                        step.id
+                    )),
+                }
+            }
         }
 
         match (&step.powerup, &step.command) {
@@ -1085,7 +1266,40 @@ fn flow_issues(
                 );
             }
         }
+    }
 
+    if !flow.output.trim().is_empty() {
+        let mut available = input_names;
+        for step in &flow.steps {
+            for field in [
+                "stdout",
+                "stderr",
+                "output",
+                "exit_code",
+                "success",
+                "attempts",
+            ] {
+                available.insert(format!("steps.{}.{}", step.id, field));
+            }
+        }
+        validate_flow_placeholders(flow.output.trim(), &available, "flow.output", &mut error);
+    }
+}
+
+fn flow_step_available(
+    steps: &[crate::model::FlowStep],
+    inputs: &BTreeSet<String>,
+    dependencies: &[Vec<usize>],
+    index: usize,
+) -> BTreeSet<String> {
+    let mut available = inputs.clone();
+    let mut visited = BTreeSet::new();
+    let mut stack = dependencies[index].clone();
+    while let Some(dependency) = stack.pop() {
+        if !visited.insert(dependency) {
+            continue;
+        }
+        let step = &steps[dependency];
         for field in [
             "stdout",
             "stderr",
@@ -1096,11 +1310,9 @@ fn flow_issues(
         ] {
             available.insert(format!("steps.{}.{}", step.id, field));
         }
+        stack.extend(dependencies[dependency].iter().copied());
     }
-
-    if !flow.output.trim().is_empty() {
-        validate_flow_placeholders(flow.output.trim(), &available, "flow.output", &mut error);
-    }
+    available
 }
 
 fn validate_flow_placeholders(
@@ -1114,7 +1326,7 @@ fn validate_flow_placeholders(
             for name in names {
                 if !available.contains(&name) {
                     error(format!(
-                        "{context} references `{{{{{name}}}}}` but it is not an input or a previous step output"
+                        "{context} references `{{{{{name}}}}}` but it is not an input or a dependency output"
                     ));
                 }
             }

@@ -3,6 +3,9 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 
+type EncryptionInfo = (Value, Vec<u8>, Option<u32>);
+const MAX_STREAM: usize = 100_000_000;
+
 use crate::security::{self, Config as SecurityConfig, SecurityHandler};
 
 pub type Dict = BTreeMap<String, Value>;
@@ -29,28 +32,28 @@ pub struct Stream {
 }
 
 impl Value {
-    fn as_dict(&self) -> Option<&Dict> {
+    pub(crate) fn as_dict(&self) -> Option<&Dict> {
         match self {
             Self::Dict(dict) | Self::Stream(Stream { dict, .. }) => Some(dict),
             _ => None,
         }
     }
 
-    fn as_array(&self) -> Option<&[Value]> {
+    pub(crate) fn as_array(&self) -> Option<&[Value]> {
         match self {
             Self::Array(values) => Some(values),
             _ => None,
         }
     }
 
-    fn as_name(&self) -> Option<&str> {
+    pub(crate) fn as_name(&self) -> Option<&str> {
         match self {
             Self::Name(name) => Some(name),
             _ => None,
         }
     }
 
-    fn as_number(&self) -> Option<f64> {
+    pub(crate) fn as_number(&self) -> Option<f64> {
         match self {
             Self::Int(value) => Some(*value as f64),
             Self::Real(value) => Some(*value),
@@ -58,7 +61,7 @@ impl Value {
         }
     }
 
-    fn as_int(&self) -> Option<i64> {
+    pub(crate) fn as_int(&self) -> Option<i64> {
         match self {
             Self::Int(value) => Some(*value),
             Self::Real(value) if value.fract() == 0.0 => Some(*value as i64),
@@ -66,7 +69,7 @@ impl Value {
         }
     }
 
-    fn as_stream(&self) -> Option<&Stream> {
+    pub(crate) fn as_stream(&self) -> Option<&Stream> {
         match self {
             Self::Stream(stream) => Some(stream),
             _ => None,
@@ -511,7 +514,7 @@ impl PdfDocument {
         }
     }
 
-    fn find_encryption(&self, bytes: &[u8]) -> Result<Option<(Value, Vec<u8>, Option<u32>)>> {
+    fn find_encryption(&self, bytes: &[u8]) -> Result<Option<EncryptionInfo>> {
         let mut candidates: Vec<Dict> = Vec::new();
         let mut position = 0;
         while let Some(start) = find_word(bytes, position, b"trailer") {
@@ -795,6 +798,176 @@ impl PdfDocument {
             .and_then(|value| value.as_dict().cloned())
     }
 
+    fn page_images(
+        &self,
+        page: &Dict,
+        resources: &Dict,
+        content: &[u8],
+    ) -> (Vec<crate::image::PlacedImage>, Vec<String>) {
+        let Some(xobjects) = self.get_dict(resources, "XObject") else {
+            return (Vec::new(), Vec::new());
+        };
+        let mut images = Vec::new();
+        let mut errors = Vec::new();
+        let mut operands: Vec<Value> = Vec::new();
+        let mut parser = Parser::new(content);
+        let mut ctm = Matrix::IDENTITY;
+        let mut saved: Vec<Matrix> = Vec::new();
+        while let Ok(Some(token)) = parser.lexer.next() {
+            match token {
+                Token::ArrayStart => {
+                    let mut values = Vec::new();
+                    while let Ok(Some(inner)) = parser.lexer.next() {
+                        if matches!(inner, Token::ArrayEnd) {
+                            break;
+                        }
+                        if let Ok(value) = parser.value_from(inner) {
+                            values.push(value);
+                        }
+                    }
+                    operands.push(Value::Array(values));
+                }
+                Token::DictStart => {
+                    let _ = parser.value_from(Token::DictStart);
+                }
+                Token::Word(operator) => {
+                    match operator.as_str() {
+                        "q" => saved.push(ctm),
+                        "Q" => {
+                            if let Some(saved) = saved.pop() {
+                                ctm = saved;
+                            }
+                        }
+                        "cm" if operands.len() >= 6 => {
+                            let number = |index: usize| operands[index].as_number().unwrap_or(0.0);
+                            ctm = ctm.multiply(Matrix {
+                                a: number(0),
+                                b: number(1),
+                                c: number(2),
+                                d: number(3),
+                                e: number(4),
+                                f: number(5),
+                            });
+                        }
+                        "Do" => {
+                            if let Some(Value::Name(name)) = operands.last()
+                                && let Some(reference) = xobjects.get(name)
+                            {
+                                let value = self.resolve(reference);
+                                if let Some(stream) = value.as_stream()
+                                    && stream.dict.get("Subtype").and_then(Value::as_name)
+                                        == Some("Image")
+                                {
+                                    let points = [
+                                        ctm.apply(0.0, 0.0),
+                                        ctm.apply(1.0, 0.0),
+                                        ctm.apply(1.0, 1.0),
+                                        ctm.apply(0.0, 1.0),
+                                    ];
+                                    let min_x = points
+                                        .iter()
+                                        .map(|point| point.0)
+                                        .fold(f64::INFINITY, f64::min);
+                                    let max_x = points
+                                        .iter()
+                                        .map(|point| point.0)
+                                        .fold(f64::NEG_INFINITY, f64::max);
+                                    let min_y = points
+                                        .iter()
+                                        .map(|point| point.1)
+                                        .fold(f64::INFINITY, f64::min);
+                                    let max_y = points
+                                        .iter()
+                                        .map(|point| point.1)
+                                        .fold(f64::NEG_INFINITY, f64::max);
+                                    if max_x > min_x && max_y > min_y {
+                                        match crate::image::decode(stream, |value| {
+                                            self.resolve(value)
+                                        }) {
+                                            Ok(gray) => images.push(crate::image::PlacedImage {
+                                                gray,
+                                                x: min_x,
+                                                y: min_y,
+                                                width: max_x - min_x,
+                                                height: max_y - min_y,
+                                            }),
+                                            Err(error) => errors.push(format!("{name}: {error}")),
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    operands.clear();
+                }
+                other => {
+                    if let Ok(value) = parser.value_from(other) {
+                        operands.push(value);
+                    }
+                }
+            }
+        }
+        let _ = page;
+        (images, errors)
+    }
+
+    fn fallback_images(
+        &self,
+        page: &Dict,
+        resources: &Dict,
+    ) -> (Vec<crate::image::PlacedImage>, Vec<String>) {
+        let Some(xobjects) = self.get_dict(resources, "XObject") else {
+            return (Vec::new(), Vec::new());
+        };
+        let media = self
+            .get(page, "MediaBox")
+            .and_then(|value| match value {
+                Value::Array(items) => Some(items),
+                _ => None,
+            })
+            .map(|items| {
+                let number = |index: usize| {
+                    items
+                        .get(index)
+                        .and_then(|value| self.resolve(value).as_number())
+                        .unwrap_or(0.0)
+                };
+                let llx = number(0);
+                let lly = number(1);
+                let urx = number(2);
+                let ury = number(3);
+                (llx, lly, (urx - llx).max(1.0), (ury - lly).max(1.0))
+            })
+            .unwrap_or((0.0, 0.0, 612.0, 792.0));
+        let mut errors = Vec::new();
+        for (name, reference) in xobjects {
+            let value = self.resolve(&reference);
+            let Some(stream) = value.as_stream() else {
+                continue;
+            };
+            if stream.dict.get("Subtype").and_then(Value::as_name) != Some("Image") {
+                continue;
+            }
+            match crate::image::decode(stream, |value| self.resolve(value)) {
+                Ok(gray) => {
+                    return (
+                        vec![crate::image::PlacedImage {
+                            gray,
+                            x: media.0,
+                            y: media.1,
+                            width: media.2,
+                            height: media.3,
+                        }],
+                        errors,
+                    );
+                }
+                Err(error) => errors.push(format!("{name}: {error}")),
+            }
+        }
+        (Vec::new(), errors)
+    }
+
     fn image_count(&self, resources: &Dict) -> usize {
         let Some(xobjects) = self.get_dict(resources, "XObject") else {
             return 0;
@@ -943,6 +1116,8 @@ pub struct Page {
     pub fragments: Vec<Fragment>,
     pub rules: Vec<Rule>,
     pub image_count: usize,
+    pub images: Vec<crate::image::PlacedImage>,
+    pub image_errors: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1033,11 +1208,20 @@ pub fn parse_pdf(bytes: &[u8], page_number: usize, password: &str) -> Result<Vec
             extract_fragments(&content, &document.fonts(&page.resources))
         };
         let rules = extract_rules(&content);
+        let mut image_result = document.page_images(&page.dict, &page.resources, &content);
+        if image_result.0.is_empty()
+            && image_result.1.is_empty()
+            && document.image_count(&page.resources) > 0
+        {
+            image_result = document.fallback_images(&page.dict, &page.resources);
+        }
         result.push(Page {
             number,
             fragments,
             rules,
             image_count: document.image_count(&page.resources),
+            images: image_result.0,
+            image_errors: image_result.1,
         });
     }
     Ok(result)
@@ -1163,7 +1347,7 @@ fn find_word(bytes: &[u8], start: usize, word: &[u8]) -> Option<usize> {
         .map(|offset| start + offset)
 }
 
-fn decode_stream(stream: &Stream) -> Result<Vec<u8>> {
+pub(crate) fn decode_stream(stream: &Stream) -> Result<Vec<u8>> {
     let filters: Vec<String> = match stream.dict.get("Filter") {
         Some(Value::Name(name)) => vec![name.clone()],
         Some(Value::Array(values)) => values
@@ -1186,26 +1370,37 @@ fn decode_stream(stream: &Stream) -> Result<Vec<u8>> {
     };
     let mut data = stream.data.clone();
     for (index, filter) in filters.iter().enumerate() {
-        data = match filter.as_str() {
-            "FlateDecode" | "Fl" => inflate(&data, parameters.get(index))?,
-            "ASCII85Decode" | "A85" => ascii85(&data)?,
-            "ASCIIHexDecode" | "AHx" => ascii_hex(&data)?,
-            "RunLengthDecode" | "RL" => run_length(&data)?,
-            other => return Err(err(format!("unsupported PDF stream filter `{other}`"))),
-        };
+        data = decode_filter(&data, filter, parameters.get(index))?;
     }
     Ok(data)
 }
 
+pub(crate) fn decode_filter(
+    data: &[u8],
+    filter: &str,
+    parameters: Option<&Value>,
+) -> Result<Vec<u8>> {
+    match filter {
+        "FlateDecode" | "Fl" => inflate(data, parameters),
+        "ASCII85Decode" | "A85" => ascii85(data),
+        "ASCIIHexDecode" | "AHx" => ascii_hex(data),
+        "RunLengthDecode" | "RL" => run_length(data),
+        other => Err(err(format!("unsupported PDF stream filter `{other}`"))),
+    }
+}
+
 fn inflate(data: &[u8], parameters: Option<&Value>) -> Result<Vec<u8>> {
-    let mut decoder = flate2::read::ZlibDecoder::new(data);
+    let mut decoder = flate2::read::ZlibDecoder::new(data).take(MAX_STREAM as u64 + 1);
     let mut output = Vec::new();
     if decoder.read_to_end(&mut output).is_err() {
-        let mut fallback = flate2::read::DeflateDecoder::new(data);
+        let mut fallback = flate2::read::DeflateDecoder::new(data).take(MAX_STREAM as u64 + 1);
         output.clear();
         fallback
             .read_to_end(&mut output)
             .map_err(|_| err("cannot decompress a Flate stream"))?;
+    }
+    if output.len() > MAX_STREAM {
+        return Err(err("Flate stream expands beyond the limit"));
     }
     let predictor = parameters
         .and_then(Value::as_dict)
@@ -1387,6 +1582,9 @@ fn run_length(data: &[u8]) -> Result<Vec<u8>> {
                 return Err(err("truncated RunLength stream"));
             }
             output.extend_from_slice(&data[position..position + count]);
+            if output.len() > MAX_STREAM {
+                return Err(err("RunLength stream expands beyond the limit"));
+            }
             position += count;
         } else {
             let count = 257 - usize::from(length);
@@ -1394,6 +1592,9 @@ fn run_length(data: &[u8]) -> Result<Vec<u8>> {
                 return Err(err("truncated RunLength stream"));
             };
             output.extend(std::iter::repeat_n(*byte, count));
+            if output.len() > MAX_STREAM {
+                return Err(err("RunLength stream expands beyond the limit"));
+            }
             position += 1;
         }
     }

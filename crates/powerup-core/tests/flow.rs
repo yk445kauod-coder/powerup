@@ -261,3 +261,174 @@ async fn retry_succeeds_and_exposes_the_attempt_count_to_later_steps() {
     assert_eq!(outcome.steps[0].attempts, 2);
     assert_eq!(outcome.output, "2|recovered\n");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn independent_needs_run_concurrently() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: first
+      needs: []
+      command: "sh -c 'sleep 0.6; echo first'"
+    - id: second
+      needs: []
+      command: "sh -c 'sleep 0.6; echo second'"
+  output: "{{steps.first.stdout}}{{steps.second.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let started = std::time::Instant::now();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+
+    assert!(outcome.success, "{:?}", outcome.steps);
+    assert!(outcome.output.contains("first"));
+    assert!(outcome.output.contains("second"));
+    assert!(
+        elapsed < std::time::Duration::from_millis(1100),
+        "independent steps took {elapsed:?}; expected concurrent execution"
+    );
+}
+
+#[tokio::test]
+async fn needs_gates_a_step_on_multiple_earlier_steps() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: left
+      needs: []
+      command: "echo left"
+    - id: right
+      needs: []
+      command: "echo right"
+    - id: join
+      needs: [left, right]
+      command: "echo {{steps.left.stdout}}-{{steps.right.stdout}}"
+  output: "{{steps.join.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success, "{:?}", outcome.steps);
+    assert!(outcome.output.contains("left"));
+    assert!(outcome.output.contains("right"));
+}
+
+#[tokio::test]
+async fn a_failed_dependency_blocks_its_dependent_step() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        &format!(
+            r#"flow:
+  steps:
+    - id: fail
+      needs: []
+      command: "{}"
+    - id: dependent
+      needs: [fail]
+      command: "echo should-not-run"
+    - id: independent
+      needs: []
+      command: "echo independent"
+"#,
+            failing_command(5)
+        ),
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(!outcome.success);
+    assert_eq!(outcome.exit_code(), 5);
+    let dependent = outcome
+        .steps
+        .iter()
+        .find(|step| step.id == "dependent")
+        .unwrap();
+    assert!(dependent.skipped);
+    assert!(!dependent.success);
+    assert!(
+        dependent
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("fail")
+    );
+}
+
+#[tokio::test]
+async fn continue_on_error_allows_a_dependent_step_to_run() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        &format!(
+            r#"flow:
+  steps:
+    - id: fail
+      needs: []
+      continue_on_error: true
+      command: "{}"
+    - id: dependent
+      needs: [fail]
+      command: "echo after-failure"
+  output: "{{{{steps.dependent.stdout}}}}"
+"#,
+            failing_command(4)
+        ),
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(!outcome.success);
+    let dependent = outcome
+        .steps
+        .iter()
+        .find(|step| step.id == "dependent")
+        .unwrap();
+    assert!(dependent.success);
+    assert!(!dependent.skipped);
+    assert!(outcome.output.contains("after-failure"));
+}
+
+#[tokio::test]
+async fn transitive_dependencies_are_available_to_dependent_steps() {
+    let root = TempDir::new().unwrap();
+    let dir = write_flow(
+        &root,
+        r#"flow:
+  steps:
+    - id: first
+      needs: []
+      command: "echo alpha"
+    - id: second
+      needs: [first]
+      command: "echo {{steps.first.stdout}}"
+    - id: third
+      needs: [second]
+      command: "echo {{steps.first.stdout}}{{steps.second.stdout}}"
+  output: "{{steps.third.stdout}}"
+"#,
+    );
+    let powerup = LoadedPowerup::load(&dir).unwrap();
+    let outcome = run_flow(&powerup, captured("world", "csv"), None)
+        .await
+        .unwrap();
+
+    assert!(outcome.success, "{:?}", outcome.steps);
+    assert!(outcome.output.contains("alpha"));
+    assert_eq!(outcome.output.matches("alpha").count(), 2);
+}

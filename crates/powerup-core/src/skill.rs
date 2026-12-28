@@ -142,7 +142,7 @@ pub fn export_skill(powerup: &LoadedPowerup, target: &Path, force: bool) -> Resu
     })?;
 
     let result = (|| {
-        for directory in ["scripts", "references", "assets"] {
+        for directory in ["scripts", "references", "assets", crate::tools::TOOLS_DIR] {
             let from = source.join(directory);
             if from.is_dir() {
                 let to = target.join(directory);

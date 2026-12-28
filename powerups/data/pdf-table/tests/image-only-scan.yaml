@@ -1,9 +1,11 @@
-name: reports an image-only scan without inventing OCR text
+name: extracts text from an image-only scanned page with the embedded OCR engine
 inputs:
   pdf: fixtures/image-only-scan.pdf
+  format: csv
   page: "1"
 expect:
-  exit_code: 2
-  stderr_contains:
-    - "OCR"
-    - "image-only"
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+    - "Grace,Admiral,Compiler"

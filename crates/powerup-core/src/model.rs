@@ -353,6 +353,13 @@ pub struct FlowStep {
     /// Run this step only when the condition is truthy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// IDs of earlier steps that must finish first.
+    ///
+    /// When omitted, a step depends on the step before it, preserving the
+    /// sequential default. `needs: []` starts a step independently, so it can
+    /// run concurrently with its siblings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<String>>,
     /// Retry a failed step with exponential backoff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<RetrySpec>,

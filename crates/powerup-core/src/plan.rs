@@ -59,6 +59,8 @@ pub struct PlanStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<u64>,
     pub cwd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +93,7 @@ impl PlanStep {
             inputs: BTreeMap::new(),
             env,
             when: None,
+            needs: None,
             timeout_seconds,
             cwd: cwd_label(cwd),
             retry: None,
@@ -123,6 +126,7 @@ impl PlanStep {
             inputs: BTreeMap::new(),
             env: BTreeMap::new(),
             when: None,
+            needs: None,
             timeout_seconds,
             cwd: "powerup".to_owned(),
             retry: None,
@@ -277,6 +281,7 @@ fn plan_step(
             inputs,
             env: BTreeMap::new(),
             when: step.when.clone(),
+            needs: step.needs.clone(),
             timeout_seconds: None,
             cwd: cwd_label(step.cwd),
             retry: step.retry.clone(),
@@ -306,6 +311,7 @@ fn plan_step(
         inputs: BTreeMap::new(),
         env,
         when: step.when.clone(),
+        needs: step.needs.clone(),
         timeout_seconds: step.timeout_seconds,
         cwd: cwd_label(step.cwd),
         retry: step.retry.clone(),

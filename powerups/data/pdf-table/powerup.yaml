@@ -1,6 +1,6 @@
 name: pdf-table
-version: 0.4.0
-description: Extract a positioned text table from compressed, encrypted, vector-ruled, or searchable scanned PDF pages using Rust compiled to WebAssembly.
+version: 0.5.0
+description: Extract positioned tables from text, compressed, encrypted, vector-ruled, or image-only scanned PDFs using a Rust WebAssembly guest with an embedded OCR engine.
 author: Powerup Library
 category: data
 tags:
@@ -13,6 +13,9 @@ tags:
   - encryption
   - vector
   - scanned
+  - ocr
+  - jpeg
+  - ccitt
 inputs:
   - name: pdf
     type: path
@@ -33,6 +36,14 @@ inputs:
     type: string
     default: ""
     description: User or owner password for an encrypted PDF.
+  - name: ocr
+    type: string
+    default: auto
+    choices:
+      - auto
+      - always
+      - off
+    description: Run the embedded OCR engine on placed page images (auto uses it when the page has no text layer).
 wasm:
   artifact: pdf_table.wasm
   source: src/lib.rs

@@ -1,0 +1,11 @@
+name: decrypts an image-only scanned PDF before running OCR
+inputs:
+  pdf: fixtures/encrypted-scan.pdf
+  page: "1"
+  password: secret
+expect:
+  exit_code: 0
+  stdout_contains:
+    - "Name,Role,Team"
+    - "Ada,Engineer,Core"
+    - "Grace,Admiral,Compiler"

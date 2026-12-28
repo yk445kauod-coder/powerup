@@ -4,6 +4,8 @@
 //! reads a JSON response. All PDF parsing happens in this crate; no Python,
 //! WASI filesystem, network, or external PDF package is involved.
 
+mod image;
+mod ocr;
 mod pdf;
 mod security;
 mod table;
@@ -114,6 +116,16 @@ fn run(request: &Request) -> Result<String, String> {
         .map_or(Ok(1), |value| value.trim().parse())
         .map_err(|_| "page must be a whole number".to_owned())?;
     let password = request.inputs.get("password").map_or("", String::as_str);
+    let ocr_mode = request
+        .inputs
+        .get("ocr")
+        .map_or("auto", String::as_str)
+        .trim();
+    if !matches!(ocr_mode, "auto" | "always" | "off") {
+        return Err(format!(
+            "`{ocr_mode}` is not an OCR mode; use auto, always, or off"
+        ));
+    }
     if page < 0 {
         return Err("page must be 0 or greater".to_owned());
     }
@@ -124,14 +136,63 @@ fn run(request: &Request) -> Result<String, String> {
     let mut seen_headers: Vec<Vec<String>> = Vec::new();
     let mut emitted = false;
     for page in pages {
-        let rows = table::table_rows(table::group_rows(page.fragments), &page.rules);
+        let mut fragments = page.fragments;
+        let mut rules = page.rules;
+        let mut ocr_used = false;
+        let should_ocr = !page.images.is_empty()
+            && (ocr_mode == "always" || (ocr_mode == "auto" && fragments.is_empty()));
+        if should_ocr {
+            for placed in &page.images {
+                let ocr = ocr::recognize(&placed.gray)?;
+                ocr_used = true;
+                for word in &ocr.words {
+                    if word.confidence < 0.2 || word.x1 <= word.x0 {
+                        continue;
+                    }
+                    let x = placed.x + word.x0 as f64 / ocr.width as f64 * placed.width;
+                    let y = placed.y
+                        + (ocr.height.saturating_sub(word.baseline)) as f64 / ocr.height as f64
+                            * placed.height;
+                    let size =
+                        word.y1.saturating_sub(word.y0) as f64 / ocr.height as f64 * placed.height;
+                    fragments.push(pdf::Fragment {
+                        x,
+                        y,
+                        text: word.text.clone(),
+                        size,
+                    });
+                }
+                for rule in &ocr.rules {
+                    let x1 = placed.x + rule.x1 / ocr.width as f64 * placed.width;
+                    let x2 = placed.x + rule.x2 / ocr.width as f64 * placed.width;
+                    let y1 = placed.y
+                        + (ocr.height as f64 - rule.y1) / ocr.height as f64 * placed.height;
+                    let y2 = placed.y
+                        + (ocr.height as f64 - rule.y2) / ocr.height as f64 * placed.height;
+                    rules.push(pdf::Rule { x1, y1, x2, y2 });
+                }
+            }
+        }
+        let rows = table::table_rows(table::group_rows(fragments), &rules);
         if rows.is_empty() {
             if all_pages {
                 continue;
             }
             if page.image_count > 0 {
+                if ocr_used {
+                    return Err(format!(
+                        "page {} is an image-only scan, but the embedded OCR engine could not read any text",
+                        page.number
+                    ));
+                }
+                if let Some(error) = page.image_errors.first() {
+                    return Err(format!(
+                        "page {} is an image-only scan whose image cannot be decoded: {error}",
+                        page.number
+                    ));
+                }
                 return Err(format!(
-                    "page {} is an image-only scan without an OCR text layer; run OCR first",
+                    "page {} is an image-only scan without an OCR text layer",
                     page.number
                 ));
             }
@@ -165,7 +226,7 @@ fn run(request: &Request) -> Result<String, String> {
     }
     if !emitted {
         return Err(
-            "no positioned table text was found; image-only scans need an OCR text layer"
+            "no positioned table text was found; check that the scan contains a readable table"
                 .to_owned(),
         );
     }

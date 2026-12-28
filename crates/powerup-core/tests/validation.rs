@@ -587,3 +587,158 @@ flow:
         "{text}"
     );
 }
+
+#[test]
+fn accepts_explicit_flow_dependencies() {
+    let report = validate(
+        r#"name: dependency-flow
+version: 0.1.0
+description: Dependency flow
+kind: flow
+flow:
+  steps:
+    - id: first
+      needs: []
+      command: "echo first"
+    - id: second
+      needs: []
+      command: "echo second"
+    - id: join
+      needs: [first, second]
+      command: "echo join"
+"#,
+        "# dependency-flow\n",
+    );
+
+    assert!(report.is_valid(), "{report}");
+}
+
+#[test]
+fn rejects_unknown_flow_dependencies() {
+    let report = validate(
+        r#"name: dependency-flow
+version: 0.1.0
+description: Dependency flow
+kind: flow
+flow:
+  steps:
+    - id: first
+      needs: [missing]
+      command: "echo first"
+"#,
+        "# dependency-flow\n",
+    );
+
+    let text = messages(&report);
+    assert!(text.contains("unknown step `missing`"), "{text}");
+}
+
+#[test]
+fn rejects_self_and_duplicate_flow_dependencies() {
+    let report = validate(
+        r#"name: dependency-flow
+version: 0.1.0
+description: Dependency flow
+kind: flow
+flow:
+  steps:
+    - id: first
+      needs: []
+      command: "echo first"
+    - id: second
+      needs: [first, first, second]
+      command: "echo second"
+"#,
+        "# dependency-flow\n",
+    );
+
+    let text = messages(&report);
+    assert!(text.contains("cannot depend on itself"), "{text}");
+    assert!(text.contains("more than once"), "{text}");
+}
+
+#[test]
+fn rejects_forward_flow_dependencies() {
+    let report = validate(
+        r#"name: dependency-flow
+version: 0.1.0
+description: Dependency flow
+kind: flow
+flow:
+  steps:
+    - id: first
+      needs: [second]
+      command: "echo first"
+    - id: second
+      command: "echo second"
+"#,
+        "# dependency-flow\n",
+    );
+
+    let text = messages(&report);
+    assert!(text.contains("only depend on an earlier step"), "{text}");
+}
+
+#[test]
+fn rejects_references_to_a_step_outside_the_dependency_closure() {
+    let report = validate(
+        r#"name: dependency-flow
+version: 0.1.0
+description: Dependency flow
+kind: flow
+flow:
+  steps:
+    - id: first
+      needs: []
+      command: "echo first"
+    - id: second
+      needs: []
+      command: "echo second"
+    - id: third
+      needs: [first]
+      command: "echo {{steps.second.stdout}}"
+"#,
+        "# dependency-flow\n",
+    );
+
+    let text = messages(&report);
+    assert!(
+        text.contains("not an input or a dependency output"),
+        "{text}"
+    );
+}
+
+#[test]
+fn validates_internal_skill_tools_recursively() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("toolbox");
+    let tool = root.join("tools").join("lookup");
+    fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    fs::write(
+        root.join("powerup.yaml"),
+        "name: toolbox\nversion: 0.1.0\ndescription: A toolbox\nkind: skill\n",
+    )
+    .unwrap();
+    fs::write(root.join("POWERUP.md"), "# toolbox\n").unwrap();
+
+    fs::create_dir_all(&tool).unwrap();
+    fs::write(
+        tool.join("powerup.yaml"),
+        "name: lookup\nversion: 0.1.0\ndescription: Look up\nrun:\n  command: echo hi\n",
+    )
+    .unwrap();
+    fs::write(tool.join("POWERUP.md"), "# lookup\n").unwrap();
+
+    let report = validate_path(&root).unwrap();
+    assert!(report.is_valid(), "{report}");
+
+    fs::write(
+        tool.join("powerup.yaml"),
+        "name: lookup\nversion: 0.1.0\ndescription: Look up\nrun:\n  command: echo {{missing}}\n",
+    )
+    .unwrap();
+    let report = validate_path(&root).unwrap();
+    assert!(!report.is_valid());
+    assert!(messages(&report).contains("internal tool `lookup`"));
+    assert!(messages(&report).contains("missing"));
+}

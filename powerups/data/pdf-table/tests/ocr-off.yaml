@@ -1,0 +1,10 @@
+name: OCR can be turned off explicitly
+inputs:
+  pdf: fixtures/image-only-scan.pdf
+  page: "1"
+  ocr: off
+expect:
+  exit_code: 2
+  stderr_contains:
+    - "image-only"
+    - "OCR"
