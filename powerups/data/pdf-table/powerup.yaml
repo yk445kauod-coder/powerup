@@ -47,5 +47,5 @@ inputs:
 wasm:
   artifact: pdf_table.wasm
   source: src/lib.rs
-  timeout_seconds: 60
+  timeout_seconds: 300
 kind: executable
