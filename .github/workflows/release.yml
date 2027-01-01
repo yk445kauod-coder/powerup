@@ -48,7 +48,7 @@ jobs:
           cp README.md LICENSE dist/package/
           tar -czf "dist/${name}.tar.gz" -C dist/package powerup README.md LICENSE
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: powerup-linux-x86_64
           path: |
@@ -80,7 +80,7 @@ jobs:
           Compress-Archive -Path dist/package/* -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Set-Content -Encoding ascii "dist/$name.zip.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: powerup-windows-x86_64
           path: |
@@ -114,7 +114,7 @@ jobs:
           cp README.md LICENSE dist/package/
           tar -czf "dist/${name}.tar.gz" -C dist/package powerup README.md LICENSE
           (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: powerup-macos-universal
           path: |
